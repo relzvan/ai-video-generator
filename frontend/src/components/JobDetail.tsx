@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import {
-  api, fmtTime, ICONS, mediaUrl, SCENE_TYPE_NAMES, styleLabel,
-  type Job, type Plan, type Proposal, type Scene, type SceneType, type Style,
+  api, fmtTime, ICONS, LAYOUT_NAMES, mediaUrl, SCENE_TYPE_NAMES, SPLIT_TYPES, styleLabel,
+  type Job, type Layout, type Plan, type Proposal, type Scene, type SceneType, type Style,
 } from "@/lib/api";
 import { ProgressBar } from "./JobList";
 
@@ -13,6 +13,14 @@ const EXAMPLES = [
   "Shorten the text in scene 5",
   "Turn off subtitles",
   "Use an icon of a rocket in the opening",
+];
+
+const TH_EXAMPLES = [
+  "Make scene 4 a split screen with a bar chart",
+  "At 0:30 show a number card",
+  "Use full-screen words for scene 6",
+  "Scene 2: just the speaker, no icon",
+  "Turn off subtitles",
 ];
 
 const NEEDS_ITEMS: SceneType[] = ["bar_chart", "line_chart", "comparison", "list"];
@@ -99,7 +107,7 @@ function AskAi({ job, password, plannerAi, onApplied }: { job: Job; password: st
         className={`${input} mt-3 resize-y`}
       />
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {EXAMPLES.map((ex) => (
+        {(job.mode === "talking_head" ? TH_EXAMPLES : EXAMPLES).map((ex) => (
           <button key={ex} type="button" onClick={() => setText(ex)} className="rounded-full border border-line px-2.5 py-1 text-[11px] text-muted hover:border-muted hover:text-foreground">
             {ex}
           </button>
@@ -143,47 +151,72 @@ function AskAi({ job, password, plannerAi, onApplied }: { job: Job; password: st
 
 // ---------- Edit scenes ----------
 
-function SceneEditor({ scene, index, beat, onChange }: { scene: Scene; index: number; beat: Plan["beats"][number]; onChange: (s: Scene) => void }) {
+function SceneEditor({ scene, index, beat, th, onChange }: { scene: Scene; index: number; beat: Plan["beats"][number]; th: boolean; onChange: (s: Scene) => void }) {
   const set = (patch: Partial<Scene>) => onChange({ ...scene, ...patch });
   const setItem = (i: number, patch: Partial<Scene["items"][number]>) => set({ items: scene.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) });
-  const numericItems = scene.type !== "list";
+  const layout: Layout = scene.layout ?? "speaker";
+  // Which graphic fields apply. Talking-head "speaker" and "cutaway" beats only use the captions.
+  const shown: SceneType | null = !th
+    ? scene.type
+    : layout === "split" ? scene.type : layout === "speaker_stat" ? "stat" : layout === "speaker_icon" ? "icon" : null;
+  const numericItems = shown !== "list";
+  const setLayout = (l: Layout) =>
+    set({
+      layout: l,
+      type: l === "speaker_stat" ? "stat" : l === "speaker_icon" ? "icon" : l === "split" ? (SPLIT_TYPES.includes(scene.type) ? scene.type : "kinetic") : "kinetic",
+    });
+  const chip = th ? LAYOUT_NAMES[layout].replace(" (graphic on top)", "") + (layout === "split" ? ` · ${SCENE_TYPE_NAMES[scene.type]}` : "") : SCENE_TYPE_NAMES[scene.type];
   return (
     <details className="group rounded-xl border border-line bg-surface-2 open:bg-surface">
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3">
         <span className="w-7 shrink-0 font-mono text-xs text-muted">{String(index + 1).padStart(2, "0")}</span>
         <span className="w-12 shrink-0 font-mono text-xs text-muted">{fmtTime(beat.start)}</span>
-        <span className="shrink-0 rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">{SCENE_TYPE_NAMES[scene.type]}</span>
-        <span className="min-w-0 flex-1 truncate text-sm">{scene.headline}</span>
+        <span className="shrink-0 rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">{chip}</span>
+        <span className="min-w-0 flex-1 truncate text-sm">{shown === null ? beat.text : scene.headline}</span>
       </summary>
       <div className="space-y-3 border-t border-line px-4 pb-4 pt-3">
         <p className="text-xs italic text-muted">“{beat.text || "(no speech)"}”</p>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="text-xs text-muted">Scene type
-            <select value={scene.type} onChange={(e) => set({ type: e.target.value as SceneType })} className={`${input} mt-1`}>
-              {(Object.keys(SCENE_TYPE_NAMES) as SceneType[]).map((t) => <option key={t} value={t}>{SCENE_TYPE_NAMES[t]}</option>)}
+        {th && (
+          <label className="block text-xs text-muted">Layout
+            <select value={layout} onChange={(e) => setLayout(e.target.value as Layout)} className={`${input} mt-1`}>
+              {(Object.keys(LAYOUT_NAMES) as Layout[]).map((l) => <option key={l} value={l}>{LAYOUT_NAMES[l]}</option>)}
             </select>
           </label>
-          {scene.type === "icon" ? (
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          {(!th || layout === "split") && (
+            <label className="text-xs text-muted">{th ? "Graphic" : "Scene type"}
+              <select value={scene.type} onChange={(e) => set({ type: e.target.value as SceneType })} className={`${input} mt-1`}>
+                {(th ? SPLIT_TYPES : (Object.keys(SCENE_TYPE_NAMES) as SceneType[])).map((t) => <option key={t} value={t}>{SCENE_TYPE_NAMES[t]}</option>)}
+              </select>
+            </label>
+          )}
+          {shown === "icon" ? (
             <label className="text-xs text-muted">Icon
               <select value={scene.icon} onChange={(e) => set({ icon: e.target.value })} className={`${input} mt-1`}>
                 {ICONS.map((i) => <option key={i} value={i}>{i.replace("_", " ")}</option>)}
               </select>
             </label>
           ) : (
-            <label className="text-xs text-muted">Highlighted word
+            <label className="text-xs text-muted">{th ? "Highlighted word (captions)" : "Highlighted word"}
               <input value={scene.emphasis} onChange={(e) => set({ emphasis: e.target.value })} className={`${input} mt-1`} />
             </label>
           )}
         </div>
-        <label className="block text-xs text-muted">{scene.type === "quote" ? "Quote" : NEEDS_ITEMS.includes(scene.type) ? "Title" : "Text"}
-          <input value={scene.headline} onChange={(e) => set({ headline: e.target.value })} maxLength={140} className={`${input} mt-1`} />
-        </label>
-        {(scene.type === "hook" || scene.type === "outro") && (
+        {shown !== null && (
+          <label className="block text-xs text-muted">{shown === "quote" ? "Quote" : NEEDS_ITEMS.includes(shown) ? "Title" : th && shown !== "kinetic" ? "Label" : "Text"}
+            <input value={scene.headline} onChange={(e) => set({ headline: e.target.value })} maxLength={140} className={`${input} mt-1`} />
+          </label>
+        )}
+        {th && shown === null && (
+          <p className="text-xs text-muted">{layout === "cutaway" ? "The spoken words appear big, one by one, on a full-screen panel." : "The speaker with captions, no extra graphic."}</p>
+        )}
+        {(shown === "hook" || shown === "outro") && (
           <label className="block text-xs text-muted">Subtitle
             <input value={scene.sub} onChange={(e) => set({ sub: e.target.value })} maxLength={100} className={`${input} mt-1`} />
           </label>
         )}
-        {NEEDS_VALUE.includes(scene.type) && (
+        {shown && NEEDS_VALUE.includes(shown) && (
           <div className="grid grid-cols-3 gap-3">
             <label className="text-xs text-muted">Before
               <input value={scene.prefix} onChange={(e) => set({ prefix: e.target.value })} placeholder="$" className={`${input} mt-1`} />
@@ -196,9 +229,9 @@ function SceneEditor({ scene, index, beat, onChange }: { scene: Scene; index: nu
             </label>
           </div>
         )}
-        {NEEDS_ITEMS.includes(scene.type) && (
+        {shown && NEEDS_ITEMS.includes(shown) && (
           <div>
-            <p className="text-xs text-muted">{scene.type === "list" ? "Points" : "Data"}{scene.type === "comparison" ? " (exactly 2)" : ""}</p>
+            <p className="text-xs text-muted">{shown === "list" ? "Points" : "Data"}{shown === "comparison" ? " (exactly 2)" : ""}</p>
             <div className="mt-1 space-y-2">
               {scene.items.map((it, i) => (
                 <div key={i} className="flex gap-2">
@@ -283,7 +316,7 @@ function EditScenes({ job, styles, password, onSaved }: { job: Job; styles: Styl
       </div>
       <div className="mt-4 space-y-2">
         {scenes.map((s, i) => (
-          <SceneEditor key={i} scene={s} index={i} beat={plan.beats[i]} onChange={(ns) => setScenes(scenes.map((x, j) => (j === i ? ns : x)))} />
+          <SceneEditor key={i} scene={s} index={i} beat={plan.beats[i]} th={plan.mode === "talking_head"} onChange={(ns) => setScenes(scenes.map((x, j) => (j === i ? ns : x)))} />
         ))}
       </div>
       {error && <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}

@@ -35,7 +35,7 @@
 <body>
 <main>
   <h1>AI Video Generator</h1>
-  <p class="lead">Turn a voice-over (and optional PDF data) into a vertical 9:16 motion-graphics video with animated charts and text. Everything runs free on your own computer, on Mac or Windows.</p>
+  <p class="lead">Turn a voice-over (and optional PDF data) into a vertical 9:16 motion-graphics video, or let it edit raw talking-head footage with captions, zooms, icons, charts and split screens. Everything runs free on your own computer, on Mac or Windows.</p>
 
   <nav class="toc" aria-label="Contents">
     <a href="#mac">Install on Mac</a><a href="#windows">Install on Windows</a><a href="#use">How to use</a><a href="#share">Share a link</a><a href="#help">Troubleshooting</a>
@@ -126,6 +126,14 @@
       <li>Pick a <b>style</b> and choose whether you want <b>subtitles</b>, then click <b>Generate video</b>.</li>
       <li>When it is <b>Ready</b>, click <b>Open &amp; revise</b> to watch it, or <b>Download MP4</b>.</li>
     </ol>
+    <h3>Edit a talking-head video</h3>
+    <ol>
+      <li>At the top of the form, choose <b>Talking head</b>.</li>
+      <li>Upload the <b>raw footage</b> of someone talking to camera (MP4 or MOV straight from the phone, up to 2 GB). Vertical works best; horizontal video is centre-cropped to 9:16.</li>
+      <li>Optional: a <b>PDF</b> with numbers, a <b>style</b> (e.g. one made from a reference video), <b>Subtitles</b> and <b>Remove pauses</b> (cuts silences between sentences).</li>
+      <li>Click <b>Generate video</b>. The AI edits it: word-by-word captions, gentle zooms, icon chips, number cards, split screens with charts and full-screen word moments.</li>
+    </ol>
+    <p class="muted">Each part of the video gets a layout you can change later in <b>Edit scenes</b> (Speaker only, Speaker + icon, Speaker + number card, Split screen, Full-screen words).</p>
     <h3>Revise a video</h3>
     <ul>
       <li><b>Ask AI</b>: write what to change, e.g. <i>“Make scene 3 a donut chart”</i> or <i>“At 0:20 change the title to …”</i>. Check the proposed changes, then click <b>Apply &amp; render</b>.</li>
@@ -140,6 +148,7 @@
     <h3>How long things take</h3>
     <table>
       <tr><td>1-minute video</td><td>about 5–7 minutes (often faster on Apple Silicon)</td></tr>
+      <tr><td>1-minute talking-head edit</td><td>about 6–10 minutes</td></tr>
       <tr><td>Revision</td><td>about 2 minutes (plus 1–2 minutes for “Ask AI” to prepare)</td></tr>
       <tr><td>Style analysis</td><td>about 4 minutes, once per reference video</td></tr>
     </table>
@@ -149,6 +158,7 @@
   <h2 id="share">Optional: share an online link</h2>
   <div class="card">
     <p>Start the website with <b>Mac - 3 Start Website (online link).command</b> or <b>Windows - 3 Start Website (online link).bat</b> instead (Cloudflare Tunnel must have been installed during setup). The window shows a link like <code>https://….trycloudflare.com</code> that works from any phone or computer while yours stays on.</p>
+    <div class="note">Through the online link, uploads are limited to 100 MB per file (a limit of the free tunnel). Upload large talking-head videos on the computer running the app, or shorten/compress them first.</div>
     <div class="note">Anyone with the link can use the site and see its videos. To add a password, open <code>backend/.env</code> in a text editor (TextEdit or Notepad), write it after <code>APP_PASSWORD=</code>, save, and restart the website. The link changes every time you restart.</div>
   </div>
 

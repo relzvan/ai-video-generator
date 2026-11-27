@@ -30,7 +30,7 @@ def _load_wav_16k(path: Path):
 
     with wave.open(str(path), "rb") as w:
         if w.getframerate() != 16000 or w.getnchannels() != 1 or w.getsampwidth() != 2:
-            raise RuntimeError("Audio untuk Whisper harus WAV 16 kHz mono.")
+            raise RuntimeError("Whisper input must be a 16 kHz mono WAV.")
         data = w.readframes(w.getnframes())
     return np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
 

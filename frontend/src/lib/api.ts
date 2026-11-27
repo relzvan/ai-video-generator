@@ -29,6 +29,9 @@ export type Job = {
   duration_seconds: number | null;
   scenes: number | null;
   versions: Version[];
+  mode?: "voiceover" | "talking_head";
+  cut_silences?: boolean;
+  seconds_removed?: number | null;
   current_version: number | null;
 };
 
@@ -46,13 +49,29 @@ export type Scene = {
   suffix: string;
   items: { label: string; value: number | null }[];
   icon: string;
+  /** Talking-head videos only. */
+  layout?: Layout;
 };
+
+export type Layout = "speaker" | "speaker_icon" | "speaker_stat" | "split" | "cutaway";
+
+export const LAYOUT_NAMES: Record<Layout, string> = {
+  speaker: "Speaker only",
+  speaker_icon: "Speaker + icon",
+  speaker_stat: "Speaker + number card",
+  split: "Split screen (graphic on top)",
+  cutaway: "Full-screen words",
+};
+
+/** Graphic types that fit in the split-screen panel. */
+export const SPLIT_TYPES: SceneType[] = ["stat", "bar_chart", "line_chart", "donut", "comparison", "list", "icon", "kinetic"];
 
 export type Plan = {
   beats: { start: number; end: number; text: string }[];
   scenes: Scene[];
   look: { template: string; captions: boolean };
   templates: string[];
+  mode?: "voiceover" | "talking_head";
 };
 
 export type Proposal = {

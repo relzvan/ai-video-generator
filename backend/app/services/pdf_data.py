@@ -24,9 +24,9 @@ def extract_data(pdf_path: Path, max_pages: int = 30) -> dict:
     try:
         doc = pymupdf.open(pdf_path)
     except Exception as exc:  # noqa: BLE001
-        raise RuntimeError("PDF tidak bisa dibuka. Pastikan filenya PDF yang valid.") from exc
+        raise RuntimeError("The PDF could not be opened. Make sure it is a valid PDF.") from exc
     if doc.needs_pass:
-        raise RuntimeError("PDF terkunci dengan password.")
+        raise RuntimeError("The PDF is password-protected.")
 
     text_parts: list[str] = []
     facts: list[str] = []

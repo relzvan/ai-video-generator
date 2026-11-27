@@ -148,6 +148,10 @@ const Stat: React.FC<SceneProps> = ({ scene, theme, locale, dur }) => {
   const fade = useReveal(0, 16);
   const size = 600;
   const r = 270;
+  // Fit the number as it will be displayed ("$400,000", "1.6 M"), inside the ring (~460 px usable).
+  const unit = scene.suffix.trim();
+  const shown = scene.prefix + formatValue(value, locale, decimalsOf(value), Boolean(unit)) + (unit.length > 3 ? "" : unit);
+  const numberSize = Math.max(72, Math.min(180, Math.floor(460 / (shown.length * 0.6))));
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
       <div style={{ position: "relative", width: size, height: size, opacity: fade }}>
@@ -158,7 +162,7 @@ const Stat: React.FC<SceneProps> = ({ scene, theme, locale, dur }) => {
         </svg>
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <Counter value={value} prefix={scene.prefix} suffix={scene.suffix} locale={locale} start={4} length={len}
-            size={fitFont(scene.prefix + String(value) + (scene.suffix.trim().length > 3 ? "" : scene.suffix), 180, 110, 12, 4)}
+            size={numberSize}
             color={theme.text} font={theme.titleFont} muted={theme.muted} />
         </div>
       </div>

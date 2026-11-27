@@ -30,6 +30,8 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b")
 VISION_MODELS = [m.strip() for m in os.getenv("VISION_MODELS", "qwen3-vl:4b,qwen2.5vl:3b,gemma3:4b").split(",") if m.strip()]
 
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "50"))
+# Talking-head footage straight from a phone is large.
+MAX_VIDEO_MB = int(os.getenv("MAX_VIDEO_MB", "2048"))
 MAX_PAGES = int(os.getenv("MAX_PAGES", "30"))
 
 # Vertical 9:16 output

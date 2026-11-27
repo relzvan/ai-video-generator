@@ -10,9 +10,12 @@ pinned: false
 
 # AI Video Generator
 
-The website UI is in English. Upload an ElevenLabs voice-over (plus, optionally, a PDF with supporting numbers) and get back a
-full motion-graphics vertical video (1080×1920 MP4): animated charts, counters and kinetic type
-driven by what the narration says.
+The website UI is in English. Two modes:
+- **Voice-over**: upload an ElevenLabs voice-over (plus, optionally, a PDF with supporting numbers) and get back a
+  full motion-graphics vertical video (1080×1920 MP4): animated charts, counters and kinetic type
+  driven by what the narration says.
+- **Talking head**: upload raw footage of someone talking to camera; it is edited with captions, zooms,
+  icon chips, number cards, split screens and full-screen word moments (see below).
 
 ## How it works
 1. **Audio** (FFmpeg + faster-whisper): transcribed with per-word timestamps, then cut into 3–9 s beats.
@@ -25,6 +28,19 @@ driven by what the narration says.
    scenes, animated backdrop, audio-reactive glow and equalizer, optional word-highlighted captions.
    Templates: `modern`, `bold`, `minimal`. Preview every scene type with `npx remotion studio src/index.ts`.
 5. **Output**: H.264/AAC MP4, BT.709, 30 fps. `storage/jobs/<id>/plan.json` shows the plan for each video.
+
+## Talking-head mode
+Upload raw footage of someone talking to camera (`mode=talking_head`). The pipeline:
+1. Whisper transcribes the video's audio; optional pause removal keeps word spans
+   (`backend/app/services/cuts.py`) and remaps the word times.
+2. FFmpeg builds a working copy `proxy.mp4`: 1080×1920 centre crop, 30 fps, H.264 with short GOPs.
+3. `plan_talking_head` (planner.py) gives every ~4 s beat a layout: `speaker`, `speaker_icon`,
+   `speaker_stat`, `split` (graphic panel on top, speaker below) or `cutaway` (full-screen words),
+   with code-side rules for rhythm (enough plain speaker beats, no back-to-back split/cutaway).
+4. Remotion `TalkingHead` composition (`renderer/src/talking/`): speaker layer with eased punch-ins and
+   split framing, reference-style word-by-word captions (serif-italic accents when the style has them),
+   white icon chips and number cards, and the motion-graphics scenes inside the split panel.
+Revisions and versions work the same way (layouts are editable). Upload limit: `MAX_VIDEO_MB` (2 GB).
 
 ## Revisions & versions
 Every render is a numbered version (`scenes_vN.json`, `video_vN.mp4`); any earlier version can be restored.

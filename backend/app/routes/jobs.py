@@ -12,10 +12,11 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Uploa
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app.config import APP_PASSWORD, MAX_UPLOAD_MB
+from app.config import APP_PASSWORD, MAX_UPLOAD_MB, MAX_VIDEO_MB
 from app.services import jobs, revise
 
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
+VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 CHUNK = 1024 * 1024
 
 
@@ -27,14 +28,14 @@ def require_password(x_app_password: str = Header(default="")) -> None:
 router = APIRouter(prefix="/api", dependencies=[Depends(require_password)])
 
 
-async def save_upload(upload: UploadFile, dst: Path) -> None:
-    limit = MAX_UPLOAD_MB * CHUNK
+async def save_upload(upload: UploadFile, dst: Path, max_mb: int = MAX_UPLOAD_MB) -> None:
+    limit = max_mb * CHUNK
     size = 0
     with dst.open("wb") as f:
         while chunk := await upload.read(CHUNK):
             size += len(chunk)
             if size > limit:
-                raise HTTPException(status_code=413, detail=f"{upload.filename} is larger than {MAX_UPLOAD_MB} MB.")
+                raise HTTPException(status_code=413, detail=f"{upload.filename} is larger than {max_mb} MB.")
             f.write(chunk)
     if size == 0:
         raise HTTPException(status_code=400, detail=f"{upload.filename} is empty.")
@@ -59,20 +60,31 @@ def list_jobs():
 
 @router.post("/jobs", status_code=201)
 async def create_job(
-    audio: UploadFile = File(...),
+    mode: str = Form("voiceover"),
+    audio: UploadFile | None = File(None),
+    video: UploadFile | None = File(None),
     pdf: UploadFile | None = File(None),
     title: str = Form(""),
     template: str = Form("modern"),
     captions: bool = Form(True),
+    cut_silences: bool = Form(True),
 ):
+    """mode=voiceover needs `audio`; mode=talking_head needs `video` (the raw footage)."""
+    if mode not in ("voiceover", "talking_head"):
+        raise HTTPException(status_code=400, detail="Unknown mode.")
     if not jobs.valid_template(template):
         raise HTTPException(status_code=400, detail="Unknown style.")
     if pdf is not None and not pdf.filename:
         pdf = None
     if pdf is not None and Path(pdf.filename or "").suffix.lower() != ".pdf":
         raise HTTPException(status_code=400, detail="The data file must be a PDF.")
-    audio_ext = Path(audio.filename or "").suffix.lower()
-    if audio_ext not in AUDIO_EXTS:
+    main = video if mode == "talking_head" else audio
+    if main is None or not main.filename:
+        raise HTTPException(status_code=400, detail="Upload the talking-head video." if mode == "talking_head" else "Upload the voice-over.")
+    ext = Path(main.filename).suffix.lower()
+    if mode == "talking_head" and ext not in VIDEO_EXTS:
+        raise HTTPException(status_code=400, detail="The video must be MP4, MOV, M4V, WEBM or MKV.")
+    if mode == "voiceover" and ext not in AUDIO_EXTS:
         raise HTTPException(status_code=400, detail="Audio must be MP3, WAV, M4A, AAC, OGG or FLAC.")
 
     job_id = jobs.new_job_id()
@@ -81,12 +93,15 @@ async def create_job(
     try:
         if pdf is not None:
             await save_upload(pdf, d / "input.pdf")
-        await save_upload(audio, d / f"input_audio{audio_ext}")
+        if mode == "talking_head":
+            await save_upload(main, d / f"input_video{ext}", MAX_VIDEO_MB)
+        else:
+            await save_upload(main, d / f"input_audio{ext}")
     except HTTPException:
         shutil.rmtree(d, ignore_errors=True)
         raise
-    name = title.strip()[:120] or Path(audio.filename or "Video").stem
-    return jobs.create_job(job_id, name, template, pdf.filename if pdf else "", audio.filename or "", captions)
+    name = title.strip()[:120] or Path(main.filename).stem
+    return jobs.create_job(job_id, name, template, pdf.filename if pdf else "", main.filename, captions, mode, cut_silences)
 
 
 @router.get("/jobs/{job_id}")
@@ -131,6 +146,7 @@ def get_plan(job_id: str):
         "scenes": data["scenes"],
         "look": data["look"],
         "templates": jobs.template_names(),
+        "mode": data["mode"],
     }
 
 
@@ -146,7 +162,7 @@ def _run_proposal(job_id: str, instruction: str) -> None:
     try:
         data = jobs.plan_data(job_id)
         result = revise.propose(instruction, data["beats"], data["scenes"], data["look"], data["pdf_data"],
-                                data["language"], jobs.template_names())
+                                data["language"], jobs.template_names(), data["mode"])
         state = {"status": "ready", **result}
     except Exception as exc:  # noqa: BLE001
         state = {"status": "failed", "error": str(exc)[:500], "instruction": instruction}
@@ -205,7 +221,7 @@ def create_version(job_id: str, body: VersionRequest):
     else:
         if body.scenes is None or len(body.scenes) != len(data["beats"]):
             raise HTTPException(status_code=400, detail="The scene list does not match this video.")
-        scenes = revise.clean_scenes(body.scenes, data["beats"], [])
+        scenes = revise.clean_scenes(body.scenes, data["beats"], [], data["mode"], original=data["scenes"])
         template = body.template or data["look"]["template"]
         captions = data["look"]["captions"] if body.captions is None else body.captions
         note = body.note or "Manual edit"

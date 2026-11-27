@@ -75,7 +75,7 @@ function JobCard({ job, styles, onOpen, password, onChanged }: { job: Job; style
           <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${s.cls}`}>{s.label}</span>
         </div>
         <p className="mt-1 text-xs text-muted">
-          {[fmtDate(job.created_at), styleLabel(job.template, styles), job.scenes && `${job.scenes} scenes`, fmtDuration(job.duration_seconds), job.versions?.length > 1 && `v${job.current_version} of ${job.versions.length}`]
+          {[fmtDate(job.created_at), job.mode === "talking_head" ? "Talking head" : "Voice-over", styleLabel(job.template, styles), job.scenes && `${job.scenes} scenes`, fmtDuration(job.duration_seconds), job.versions?.length > 1 && `v${job.current_version} of ${job.versions.length}`]
             .filter(Boolean)
             .join(" · ")}
         </p>

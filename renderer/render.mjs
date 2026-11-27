@@ -61,7 +61,7 @@ try {
   say("STAGE browser");
   await ensureBrowser();
   const browserExecutable = shortChrome();
-  const composition = await selectComposition({ serveUrl, id: "MotionVideo", inputProps, browserExecutable });
+  const composition = await selectComposition({ serveUrl, id: inputProps.composition || "MotionVideo", inputProps, browserExecutable });
   say("STAGE rendering");
   let last = -1;
   await renderMedia({

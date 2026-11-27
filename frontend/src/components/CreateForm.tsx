@@ -4,6 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, BUILT_IN, mediaUrl, type Job, type Style } from "@/lib/api";
 
 const MAX_MB = 50;
+const MAX_VIDEO_MB = 2048;
+
+type Mode = "voiceover" | "talking_head";
+const MODES: { id: Mode; name: string; desc: string }[] = [
+  { id: "voiceover", name: "Voice-over", desc: "Audio (+ PDF) → motion graphics" },
+  { id: "talking_head", name: "Talking head", desc: "Raw footage → edited video" },
+];
 
 export function DropZone({
   label,
@@ -77,11 +84,14 @@ export default function CreateForm({
   onCreated: (job: Job) => void;
   onManageStyles: () => void;
 }) {
+  const [mode, setMode] = useState<Mode>("voiceover");
   const [title, setTitle] = useState("");
   const [pdf, setPdf] = useState<File | null>(null);
   const [audio, setAudio] = useState<File | null>(null);
+  const [video, setVideo] = useState<File | null>(null);
   const [template, setTemplate] = useState<string>("modern");
   const [captions, setCaptions] = useState(true);
+  const [cutSilences, setCutSilences] = useState(true);
   const [upload, setUpload] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const audioUrl = useMemo(() => (audio ? URL.createObjectURL(audio) : null), [audio]);
@@ -90,36 +100,42 @@ export default function CreateForm({
   }, [audioUrl]);
 
   const readyStyles = styles.filter((s) => s.status === "done");
+  const main = mode === "talking_head" ? video : audio;
 
-  const pick = (kind: "pdf" | "audio") => (f: File | null) => {
+  const pick = (kind: "pdf" | "audio" | "video") => (f: File | null) => {
     setError(null);
-    if (f && f.size > MAX_MB * 1024 * 1024) return setError(`${f.name} is larger than ${MAX_MB} MB.`);
+    const limit = kind === "video" ? MAX_VIDEO_MB : MAX_MB;
+    if (f && f.size > limit * 1024 * 1024) return setError(`${f.name} is larger than ${limit} MB.`);
     if (kind === "pdf") {
       if (f && !f.name.toLowerCase().endsWith(".pdf")) return setError("The data file must be a PDF.");
       setPdf(f);
-    } else {
-      setAudio(f);
-      if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, ""));
+      return;
     }
+    if (kind === "video") setVideo(f);
+    else setAudio(f);
+    if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, ""));
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!audio) return;
+    if (!main) return;
     setError(null);
     setUpload(0);
     const form = new FormData();
+    form.append("mode", mode);
     form.append("title", title);
     form.append("template", template);
     form.append("captions", String(captions));
+    form.append("cut_silences", String(cutSilences));
     if (pdf) form.append("pdf", pdf);
-    form.append("audio", audio);
+    form.append(mode === "talking_head" ? "video" : "audio", main);
     try {
       const job = await api.createJob(password, form, setUpload);
       onCreated(job);
       setTitle("");
       setPdf(null);
       setAudio(null);
+      setVideo(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -132,8 +148,29 @@ export default function CreateForm({
   return (
     <form onSubmit={submit} className="h-fit rounded-2xl border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-6">
       <h2 className="text-base font-semibold">New video</h2>
-      <p className="mt-1 text-sm text-muted">
-        Upload a voice-over. AI plans motion graphics and charts from what is said. The PDF is optional and only supplies numbers.
+
+      <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface-2 p-1 text-sm" role="tablist" aria-label="Video type">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            role="tab"
+            aria-selected={mode === m.id}
+            onClick={() => {
+              setMode(m.id);
+              setError(null);
+            }}
+            className={`rounded-lg px-2 py-2 text-left transition ${mode === m.id ? "bg-accent text-white" : "text-muted hover:text-foreground"}`}
+          >
+            <span className="block font-semibold">{m.name}</span>
+            <span className={`block text-[11px] leading-tight ${mode === m.id ? "text-white/80" : "text-muted"}`}>{m.desc}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-sm text-muted">
+        {mode === "voiceover"
+          ? "AI plans motion graphics and charts from what is said. The PDF is optional and only supplies numbers."
+          : "Upload the raw footage of someone talking to camera. AI edits it: captions, zooms, icons, number cards, split screens and full-screen words, in the style you pick."}
       </p>
 
       <label className="mt-5 block text-xs font-medium uppercase tracking-wide text-muted" htmlFor="title">Title</label>
@@ -147,21 +184,39 @@ export default function CreateForm({
       />
 
       <div className="mt-4 space-y-3">
-        <DropZone
-          label="Voice-over (required)"
-          hint="MP3, WAV or M4A, up to 50 MB"
-          accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
-          file={audio}
-          onFile={pick("audio")}
-          icon={
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-              <path d="M9 18V6l10-2v12" />
-              <circle cx="6.5" cy="18" r="2.5" />
-              <circle cx="16.5" cy="16" r="2.5" />
-            </svg>
-          }
-        />
-        {audioUrl && <audio controls src={audioUrl} className="h-10 w-full" />}
+        {mode === "voiceover" ? (
+          <>
+            <DropZone
+              label="Voice-over (required)"
+              hint="MP3, WAV or M4A, up to 50 MB"
+              accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
+              file={audio}
+              onFile={pick("audio")}
+              icon={
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                  <path d="M9 18V6l10-2v12" />
+                  <circle cx="6.5" cy="18" r="2.5" />
+                  <circle cx="16.5" cy="16" r="2.5" />
+                </svg>
+              }
+            />
+            {audioUrl && <audio controls src={audioUrl} className="h-10 w-full" />}
+          </>
+        ) : (
+          <DropZone
+            label="Talking-head video (required)"
+            hint="Raw footage: MP4 or MOV, vertical or horizontal, up to 2 GB"
+            accept=".mp4,.mov,.m4v,.webm,.mkv,video/*"
+            file={video}
+            onFile={pick("video")}
+            icon={
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5" />
+              </svg>
+            }
+          />
+        )}
         <DropZone
           label="PDF data (optional)"
           hint="Numbers & tables for the charts"
@@ -228,20 +283,29 @@ export default function CreateForm({
       <label className="mt-4 flex cursor-pointer items-center justify-between rounded-xl border border-line px-4 py-3">
         <span>
           <span className="block text-sm font-medium">Subtitles</span>
-          <span className="block text-xs text-muted">Spoken words appear at the bottom</span>
+          <span className="block text-xs text-muted">{mode === "talking_head" ? "Spoken words appear word by word over the speaker" : "Spoken words appear at the bottom"}</span>
         </span>
         <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} className="size-5 accent-[var(--accent)]" />
       </label>
+      {mode === "talking_head" && (
+        <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl border border-line px-4 py-3">
+          <span>
+            <span className="block text-sm font-medium">Remove pauses</span>
+            <span className="block text-xs text-muted">Cut silences between sentences (jump cuts)</span>
+          </span>
+          <input type="checkbox" checked={cutSilences} onChange={(e) => setCutSilences(e.target.checked)} className="size-5 accent-[var(--accent)]" />
+        </label>
+      )}
 
       {error && <p className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
 
       <button
-        disabled={!audio || uploading}
+        disabled={!main || uploading}
         className="mt-5 w-full rounded-xl bg-gradient-to-r from-accent to-[#6d5cf6] py-3 font-semibold shadow-lg shadow-accent/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {uploading ? `Uploading… ${Math.round((upload ?? 0) * 100)}%` : "Generate video"}
       </button>
-      {!uploading && !audio && <p className="mt-2 text-center text-xs text-muted">Choose a voice-over first.</p>}
+      {!uploading && !main && <p className="mt-2 text-center text-xs text-muted">{mode === "talking_head" ? "Choose the talking-head video first." : "Choose a voice-over first."}</p>}
     </form>
   );
 }

@@ -94,7 +94,7 @@ sangat hanya saja masih semua sekarang lalu kemudian bahwa tersebut
 million billion thousand trillion percent ribu juta miliar milyar triliun persen""".split())
 
 KEYWORD_ICONS = [
-    (r"naik|tumbuh|growth|increase|meningkat|up", "trending_up"), (r"turun|decline|decrease|drop|menurun", "trending_down"),
+    (r"naik|tumbuh|growth|grow|increase|meningkat|doubled|tripled", "trending_up"), (r"turun|decline|decrease|drop|menurun", "trending_down"),
     (r"uang|rupiah|rp|dolar|dollar|money|revenue|pendapatan|profit|laba|biaya|harga", "money"),
     (r"orang|pengguna|user|pelanggan|customer|tim|team|karyawan|people", "users"),
     (r"dunia|global|negara|country|world|internasional", "globe"), (r"waktu|jam|menit|time|hour|minute", "clock"),
@@ -181,7 +181,24 @@ def _first_number_scene(text: str) -> dict | None:
     after = re.split(r"[.!?;]", text[m.end():])[0]
     before = re.split(r"[.!?;]", text[:m.start()])[-1]
     headline = _keywords(after, 5) if len(_keywords(after, 5).split()) >= 2 else _keywords(before, 5)
-    return {"type": "stat", "value": nums[0], "suffix": suffix, "prefix": prefix, "headline": headline}
+    # Short label for number cards: the first meaningful words right after the number ("commissions").
+    label_words: list[str] = []
+    for raw_w in after.split():  # skip leading filler, then keep consecutive meaningful words
+        w = raw_w.strip(".,!?;:\"'()$€£%")
+        meaningful = w and w.lower() not in STOPWORDS and not re.search(r"\d", w)
+        if meaningful:
+            label_words.append(w)
+        elif label_words:
+            break
+        if len(label_words) == 2:
+            break
+    return {"type": "stat", "value": nums[0], "suffix": suffix, "prefix": prefix, "headline": headline,
+            "label": " ".join(label_words)}
+
+
+def _many_numbers(text: str) -> bool:
+    """'10, 20, even 40 deals' - a single big number would misrepresent the sentence."""
+    return len(re.findall(r"\d[\d.,]*", text)) >= 3
 
 
 def _rule_scene(i: int, n: int, beat: dict) -> dict:
@@ -332,3 +349,213 @@ def plan_scenes(beats: list[dict], pdf_data: dict | None, language: str | None, 
         others = find_numbers(" ".join(b["text"] for j, b in enumerate(beats) if j != i))
         scenes.append(_validate(dict(raw), beat, known, i, n, others))
     return scenes, planner
+
+
+# ======================================================================================
+# Talking-head mode: the speaker's own footage is the base layer; the plan decides, per beat,
+# which overlay layout to use on top of it.
+# ======================================================================================
+
+TH_LAYOUTS = ["speaker", "speaker_icon", "speaker_stat", "split", "cutaway"]
+TH_GRAPHIC_TYPES = ["stat", "bar_chart", "line_chart", "donut", "comparison", "list", "icon", "kinetic"]
+
+TH_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "scenes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "beat": {"type": "integer"},
+                    "layout": {"type": "string", "enum": TH_LAYOUTS},
+                    "type": {"type": "string", "enum": TH_GRAPHIC_TYPES},
+                    "headline": {"type": "string"},
+                    "emphasis": {"type": "string"},
+                    "value": {"type": "number"},
+                    "prefix": {"type": "string"},
+                    "suffix": {"type": "string"},
+                    "items": SCHEMA["properties"]["scenes"]["items"]["properties"]["items"],
+                    "icon": {"type": "string", "enum": ICONS},
+                },
+                "required": ["beat", "layout"],
+            },
+        }
+    },
+    "required": ["scenes"],
+}
+
+TH_PROMPT = """You are the editor of a vertical talking-head video (a person speaking to camera, like a social-media ad).
+The speaker's footage is always the base. For every BEAT of what they say, choose one overlay LAYOUT:
+- speaker: just the speaker with captions. Use this for most beats (at least 40%), especially the first beat.
+- speaker_icon: speaker + a small white icon chip illustrating the idea. Give "icon" and a 1-3 word "headline".
+- speaker_stat: speaker + a floating card with one number that is SPOKEN in this beat. Give value, prefix, suffix, and a short "headline" label.
+- split: top half becomes a graphic panel, speaker in the bottom half. Use for data or lists. Give "type" (stat, bar_chart, line_chart, donut, comparison, list, icon, kinetic) and its fields like a chart: items [{{label, value}}], value, prefix, suffix, headline (max 6 words).
+- cutaway: full-screen graphic where the spoken words appear big one by one. Only for short punchy lines or questions (under 4 seconds). Max {max_cutaways} in the whole video.
+
+Rules:
+- Return one scene per beat, in order, with "beat" = the beat number.
+- Never invent numbers: only use numbers spoken in that beat or found in the PDF DATA.
+- Vary layouts; never use split or cutaway two beats in a row.
+- Write texts in {language}; keep them very short.
+- Icons available: {icons}
+
+PDF DATA:
+{data}
+
+BEATS:
+{beats}
+"""
+
+
+def _rule_th(i: int, n: int, beat: dict) -> dict:
+    text = beat["text"]
+    if i == 0:
+        return {"layout": "speaker"}
+    num = _first_number_scene(text)
+    if num:
+        return {**num, "layout": "speaker_stat" if i % 2 else "split"}
+    if text.strip().endswith("?") and beat["end"] - beat["start"] < 4.0:
+        return {"layout": "cutaway"}
+    icon = _icon_for(text)
+    if icon != "lightbulb" and i % 2 == 0:
+        return {"layout": "speaker_icon", "icon": icon, "headline": _keywords(text, 2)}
+    return {"layout": "speaker"}
+
+
+def validate_th(raw: dict, beat: dict, known: list[float], i: int, n: int, others: list[float], strict: bool = True) -> dict:
+    """Cleans one talking-head scene (layout + optional graphic)."""
+    layout = raw.get("layout") if raw.get("layout") in TH_LAYOUTS else "speaker"
+    here = find_numbers(beat["text"])
+    if strict and _many_numbers(beat["text"]) and (layout == "speaker_stat" or (layout == "split" and raw.get("type") in ("stat", "donut"))):
+        layout = "speaker"
+    if layout == "speaker_stat" and strict:
+        v = raw.get("value")
+        ok = isinstance(v, (int, float)) and is_supported(float(v), here) and not _is_year(v, (raw.get("suffix") or "").strip())
+        if not ok:
+            fallback = _first_number_scene(beat["text"])
+            if fallback:
+                raw = {**raw, **{k: fallback[k] for k in ("value", "prefix", "suffix")}}
+            else:
+                layout = "speaker"
+    # Full-screen words only work for short lines; long sentences would flash word after word.
+    if layout == "cutaway" and strict and (beat["end"] - beat["start"] > 5.0 or not (1 <= len(beat["text"].split()) <= 9)):
+        layout = "speaker"
+    ai_headline = (raw.get("headline") or "").strip()
+    if layout == "split" and strict:
+        t = raw.get("type") if raw.get("type") in TH_GRAPHIC_TYPES else "kinetic"
+        # Text panels need real wording from the AI; a keyword fallback reads badly at that size.
+        if t in ("kinetic", "icon", "list") and not ai_headline:
+            layout = "speaker_icon" if t == "icon" else "speaker"
+    if layout == "split":
+        t = raw.get("type") if raw.get("type") in TH_GRAPHIC_TYPES else "kinetic"
+        scene = _validate({**raw, "type": t}, beat, known + here, i, n, others, strict=False)
+        if scene["type"] not in TH_GRAPHIC_TYPES:
+            scene["type"] = "kinetic"
+        # A data panel can turn into a text panel during validation (no usable numbers); text panels
+        # still need real wording from the AI.
+        if strict and scene["type"] in ("kinetic", "icon", "list") and not ai_headline:
+            layout = "speaker_icon" if scene["type"] == "icon" else "speaker"
+    else:
+        base_type = {"speaker_stat": "stat", "speaker_icon": "icon"}.get(layout, "kinetic")
+        scene = _validate({**raw, "type": base_type}, beat, known + here, i, n, others, strict=False)
+        if layout == "speaker_stat" and scene["value"] is None:
+            layout = "speaker"
+    scene["layout"] = layout
+    if layout in ("speaker_icon", "speaker_stat"):
+        scene["headline"] = _short(scene["headline"], 4)
+    if strict and layout in ("split", "speaker_stat") and scene["type"] == "stat":
+        # Number label: the words right after the spoken number, unless the AI wrote a short label.
+        auto = _first_number_scene(beat["text"])
+        if not ai_headline or len(ai_headline.split()) > 4 or re.search(r"\d", ai_headline):
+            scene["headline"] = auto["label"] if auto else ""
+    return scene
+
+
+_STRONG_NUMBER = re.compile(
+    r"([$€£]|\brp\.?)\s?\d|\d[\d.,]*\s?(%|percent|persen|k\b|million|billion|juta|miliar|ribu|thousand)|\b\d{1,3}(,\d{3})+\b",
+    re.I,
+)
+
+
+def _enrich_th(scenes: list[dict], beats: list[dict]) -> list[dict]:
+    """Adds the reference-style accents a small model tends to skip: number cards for strong
+    spoken numbers (money, %, thousands) and a few icon chips on concept beats."""
+    n = len(scenes)
+    for i, (s, b) in enumerate(zip(scenes, beats)):
+        if s["layout"] == "speaker" and 0 < i < n - 1 and _STRONG_NUMBER.search(b["text"]) and not _many_numbers(b["text"]):
+            num = _first_number_scene(b["text"])
+            if num:
+                s.update(layout="speaker_stat", type="stat", value=num["value"], prefix=num["prefix"],
+                         suffix=num["suffix"], headline=num["label"])
+    # Icon chips are an accent, not a habit: cap them (the model sometimes picks many).
+    max_icons = max(2, n // 6)
+    icon_idx = [i for i, s in enumerate(scenes) if s["layout"] == "speaker_icon"]
+    for i in icon_idx[max_icons:]:
+        scenes[i]["layout"] = "speaker"
+    want_icons = max(2, n // 7)
+    have = sum(1 for s in scenes if s["layout"] == "speaker_icon")
+    for i in range(2, n - 1, 3):
+        if have >= want_icons:
+            break
+        s, b = scenes[i], beats[i]
+        icon = _icon_for(b["text"])
+        if s["layout"] == "speaker" and icon != "lightbulb" and scenes[i - 1]["layout"] == "speaker":
+            s.update(layout="speaker_icon", type="icon", icon=icon)
+            have += 1
+    return scenes
+
+
+def _balance_th(scenes: list[dict]) -> list[dict]:
+    """Editorial rhythm: no back-to-back split/cutaway, limited cutaways, enough plain speaker shots."""
+    n = len(scenes)
+    max_cut = max(1, n // 8)
+    cut = 0
+    for i, s in enumerate(scenes):
+        if s["layout"] == "cutaway":
+            cut += 1
+            if cut > max_cut:
+                s["layout"] = "speaker"
+        if i > 0 and s["layout"] in ("split", "cutaway") and scenes[i - 1]["layout"] in ("split", "cutaway"):
+            s["layout"] = "speaker_stat" if s.get("value") is not None else "speaker"
+    plain = sum(1 for s in scenes if s["layout"] == "speaker")
+    for i in range(1, n, 2):
+        if plain >= n * 0.35:
+            break
+        if scenes[i]["layout"] == "speaker_icon":
+            scenes[i]["layout"] = "speaker"
+            plain += 1
+    return scenes
+
+
+def plan_talking_head(beats: list[dict], pdf_data: dict | None, language: str | None, style_hint: str = "") -> tuple[list[dict], str]:
+    """Returns (scenes with a layout per beat, planner name)."""
+    n = len(beats)
+    known = find_numbers(" ".join(b["text"] for b in beats) + " " + data_numbers_text(pdf_data))
+    raw_scenes: dict[int, dict] = {}
+    planner = "rules"
+    if ollama_available():
+        prompt = TH_PROMPT.format(
+            max_cutaways=max(1, n // 8),
+            language=language_name(language),
+            icons=", ".join(ICONS),
+            data=data_as_prompt(pdf_data),
+            beats="\n".join(f"{i + 1}. ({b['end'] - b['start']:.1f}s) {b['text'] or '(silence)'}" for i, b in enumerate(beats)),
+        )
+        if style_hint:
+            prompt += f"\nVISUAL STYLE PREFERENCE (from a reference video): {style_hint}\n"
+        try:
+            result = call_ollama(prompt, TH_SCHEMA)
+            for s in result.get("scenes", []):
+                idx = int(s.get("beat", 0)) - 1
+                if 0 <= idx < n and idx not in raw_scenes:
+                    raw_scenes[idx] = s
+            planner = f"ollama:{OLLAMA_MODEL}"
+        except Exception:  # noqa: BLE001
+            log.exception("Ollama talking-head planning failed, using rules")
+    scenes = []
+    for i, beat in enumerate(beats):
+        raw = raw_scenes.get(i) or _rule_th(i, n, beat)
+        others = find_numbers(" ".join(b["text"] for j, b in enumerate(beats) if j != i))
+        scenes.append(validate_th(dict(raw), beat, known, i, n, others))
+    return _balance_th(_enrich_th(scenes, beats)), planner

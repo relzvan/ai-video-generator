@@ -17,11 +17,11 @@ import uuid
 from pathlib import Path
 
 from app.config import JOBS_DIR, MAX_PAGES, TEMPLATES
-from app.services import media, style as styles
+from app.services import cuts, media, style as styles
 from app.services.beats import make_beats
 from app.services.pdf_data import extract_data
-from app.services.planner import plan_scenes
-from app.services.render import build_props, run_render, write_json
+from app.services.planner import plan_scenes, plan_talking_head
+from app.services.render import build_props, build_th_props, run_render, write_json
 from app.services.transcribe import transcribe
 
 log = logging.getLogger("jobs")
@@ -39,6 +39,18 @@ STEPS = {
     "render": (45, 98, "Animating"),
     "finish": (98, 100, "Finishing"),
 }
+
+# Talking-head mode (speaker footage).
+TH_STEPS = {
+    "pdf": (1, 3, "Reading PDF data"),
+    "audio": (3, 6, "Reading the video's audio"),
+    "transcribe": (6, 22, "Listening to the speaker"),
+    "video": (22, 34, "Preparing the footage"),
+    "plan": (34, 44, "AI is planning the edit"),
+    "render": (44, 98, "Editing & animating"),
+    "finish": (98, 100, "Finishing"),
+}
+TH_BEAT_SECONDS = 4.0
 
 
 def job_dir(job_id: str) -> Path:
@@ -61,8 +73,8 @@ def _update(job_id: str, **fields) -> dict:
         return dict(job)
 
 
-def _step(job_id: str, step: str, fraction: float = 0.0) -> None:
-    lo, hi, label = STEPS[step]
+def _step(job_id: str, step: str, fraction: float = 0.0, steps: dict = STEPS) -> None:
+    lo, hi, label = steps[step]
     _update(job_id, stage=label, progress=round(lo + (hi - lo) * max(0.0, min(1.0, fraction)), 1))
 
 
@@ -89,11 +101,17 @@ def _style_for(template: str) -> dict | None:
 
 # ---------- public API ----------
 
-def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name: str, captions: bool = True) -> dict:
+def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name: str, captions: bool = True,
+               mode: str = "voiceover", cut_silences: bool = True) -> dict:
+    """mode: "voiceover" (audio → motion graphics) or "talking_head" (speaker footage + overlays).
+    For talking-head jobs audio_name is the uploaded video's file name."""
     now = time.time()
     job = {
         "id": job_id,
         "title": title,
+        "mode": mode,
+        "cut_silences": cut_silences,
+        "seconds_removed": None,
         "template": template,
         "captions": captions,
         "status": "queued",
@@ -170,6 +188,7 @@ def plan_data(job_id: str) -> dict:
         "scenes": current["scenes"],
         "look": {"template": current["template"], "captions": current["captions"]},
         "language": job.get("language"),
+        "mode": job.get("mode", "voiceover"),
     }
 
 
@@ -223,8 +242,9 @@ def _render_version(job_id: str, scenes: list[dict], template: str, captions: bo
     style = _style_for(template)
 
     write_json({"scenes": scenes, "template": template, "captions": captions, "note": note}, d / f"scenes_v{number}.json")
-    props = build_props(job_id, template, plan["beats"], scenes, words, job["duration_seconds"], job.get("language"),
-                        captions, styles.render_style(style) if style else None)
+    builder = build_th_props if job.get("mode") == "talking_head" else build_props
+    props = builder(job_id, template, plan["beats"], scenes, words, job["duration_seconds"], job.get("language"),
+                    captions, styles.render_style(style) if style else None)
     write_json(props, d / f"props_v{number}.json")
     out = d / f"video_v{number}.mp4"
     out.unlink(missing_ok=True)
@@ -243,10 +263,56 @@ def _render_version(job_id: str, scenes: list[dict], template: str, captions: bo
             scenes=len(scenes), pending_render=None)
 
 
+def _process_talking_head(job_id: str) -> None:
+    d = job_dir(job_id)
+    job = get_job(job_id)
+    step = lambda name, f=0.0: _step(job_id, name, f, TH_STEPS)  # noqa: E731
+
+    step("pdf")
+    pdf_data = extract_data(d / "input.pdf", MAX_PAGES) if (d / "input.pdf").exists() else None
+
+    step("audio")
+    src = next(d.glob("input_video.*"))
+    info = media.probe_video(src)
+    if not info["has_audio"]:
+        raise RuntimeError("The video has no sound. Talking-head mode needs the speaker's voice.")
+    speech = d / "speech_16k.wav"
+    media.speech_wav(src, speech)
+
+    step("transcribe")
+    words, language = transcribe(speech, info["duration"], lambda f: step("transcribe", f))
+    speech.unlink(missing_ok=True)
+    _update(job_id, language=language)
+
+    step("video")
+    keep = cuts.keep_intervals(words, info["duration"]) if job.get("cut_silences", True) else None
+    media.make_proxy(src, d / "proxy.mp4", keep, lambda f: step("video", f))
+    if keep:
+        words = cuts.remap_words(words, keep)
+    duration = media.audio_duration(d / "proxy.mp4")
+    (d / "transcript.json").write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+    _update(job_id, duration_seconds=round(duration, 2), seconds_removed=round(info["duration"] - duration, 1) if keep else 0)
+
+    step("plan")
+    style = _style_for(job["template"])
+    target = min(style["beat_seconds"], 5.0) if style else TH_BEAT_SECONDS
+    beats = make_beats(words, duration, target=target)
+    scenes, planner = plan_talking_head(beats, pdf_data, language, style["hint"] if style else "")
+    write_json({"planner": planner, "beats": beats, "scenes": scenes, "pdf_data": pdf_data, "cuts": keep}, d / "plan.json")
+    _update(job_id, scenes=len(scenes), planner=planner)
+
+    step("render")
+    _render_version(job_id, scenes, job["template"], job.get("captions", True), "First version",
+                    progress=lambda f: step("render", f))
+
+
 def _process(job_id: str) -> None:
     d = job_dir(job_id)
     job = get_job(job_id)
     _update(job_id, status="processing", error=None)
+    if job.get("mode") == "talking_head":
+        _process_talking_head(job_id)
+        return
 
     _step(job_id, "pdf")
     pdf_data = extract_data(d / "input.pdf", MAX_PAGES) if (d / "input.pdf").exists() else None

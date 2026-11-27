@@ -40,10 +40,25 @@ def build_props(job_id: str, template: str, beats: list[dict], scenes: list[dict
     }
 
 
+def build_th_props(job_id: str, template: str, beats: list[dict], scenes: list[dict], words: list[dict],
+                   duration: float, language: str | None, show_captions: bool, style: dict | None = None,
+                   face_y: float = 0.36) -> dict:
+    """Props for the TalkingHead composition: same scenes/words as the voice-over mode plus the
+    speaker footage (the prepared working copy) and a layout per scene."""
+    props = build_props(job_id, template, beats, scenes, words, duration, language, show_captions, style)
+    props.pop("audioSrc", None)
+    props.update({
+        "composition": "TalkingHead",
+        "videoSrc": f"{INTERNAL_BASE_URL}/media/{job_id}/proxy.mp4",
+        "faceY": face_y,
+    })
+    return props
+
+
 def run_render(props_path: Path, out_path: Path, on_progress: Callable[[float], None]) -> None:
     node = shutil.which("node")
     if not node:
-        raise RuntimeError("Node.js tidak ditemukan.")
+        raise RuntimeError("Node.js was not found.")
     proc = subprocess.Popen(
         [node, str(RENDERER_DIR / "render.mjs"), str(props_path), str(out_path)],
         cwd=str(RENDERER_DIR),
@@ -68,7 +83,7 @@ def run_render(props_path: Path, out_path: Path, on_progress: Callable[[float], 
     reader.join(timeout=5)
     if code != 0 or not out_path.exists():
         tail = "".join(err_lines)[-1500:].strip()
-        raise RuntimeError(f"Render gagal (kode {code}). {tail}")
+        raise RuntimeError(f"Rendering failed (code {code}). {tail}")
 
 
 def write_json(data, path: Path) -> None:
