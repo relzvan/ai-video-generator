@@ -1,0 +1,21 @@
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.env
+
+# Node / Next.js / Remotion (frontend has its own .gitignore too)
+node_modules/
+frontend/.next/
+frontend/out/
+renderer/build/
+renderer/out/
+
+# Uploads, rendered videos, downloaded models
+storage/*
+!storage/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
