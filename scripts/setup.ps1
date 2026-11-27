@@ -1,6 +1,9 @@
 # AI Video Generator - first-time setup for Windows 10/11.
 # Run it with "1 - Setup (first time only).bat". Safe to run again: finished steps are skipped/refreshed.
-param([switch]$NoVision)  # -NoVision: skip the optional 3.3 GB vision model (reference styles)
+param(
+    [switch]$NoVision,    # skip the optional 3.3 GB vision model (reference styles)
+    [switch]$Unattended   # no questions: vision model yes (unless -NoVision), Cloudflare Tunnel no
+)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -77,7 +80,7 @@ Say '  Scene planner model qwen3:4b (2.5 GB)...'
 ollama pull qwen3:4b
 if ($LASTEXITCODE -ne 0) { Fail 'Downloading the scene planner model failed.' }
 if (-not $NoVision) {
-    $answer = Read-Host '  Also install the vision model for "Style from a reference video"? 3.3 GB (Y/n)'
+    $answer = if ($Unattended) { 'y' } else { Read-Host '  Also install the vision model for "Style from a reference video"? 3.3 GB (Y/n)' }
     if ($answer -notmatch '^[nN]') {
         ollama pull qwen3-vl:4b
         if ($LASTEXITCODE -ne 0) { Say '  [!] Vision model download failed; reference styles will use colours and pacing only.' Yellow }
@@ -90,7 +93,7 @@ if (-not (Test-Path 'backend\.env')) {
     Copy-Item 'backend\.env.example' 'backend\.env'
     Say '  Created backend\.env (no password by default).'
 }
-$cloud = Read-Host '  Install Cloudflare Tunnel so you can share an online link later? (y/N)'
+$cloud = if ($Unattended) { 'n' } else { Read-Host '  Install Cloudflare Tunnel so you can share an online link later? (y/N)' }
 if ($cloud -match '^[yY]') { Install-Tool 'Cloudflare Tunnel' 'Cloudflare.cloudflared' { Get-Command cloudflared -ErrorAction SilentlyContinue } }
 
 Say ''
