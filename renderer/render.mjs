@@ -1,4 +1,4 @@
-// Renders the AutoVideo composition.
+﻿// Renders the AutoVideo composition.
 // Usage: node render.mjs <props.json> <output.mp4>
 // Prints machine-readable lines for the backend: "STAGE <name>" and "PROGRESS <0..1>".
 import { bundle } from "@remotion/bundler";
@@ -40,7 +40,7 @@ try {
   const serveUrl = await getServeUrl();
   say("STAGE browser");
   await ensureBrowser();
-  const composition = await selectComposition({ serveUrl, id: "AutoVideo", inputProps });
+  const composition = await selectComposition({ serveUrl, id: "MotionVideo", inputProps });
   say("STAGE rendering");
   let last = -1;
   await renderMedia({

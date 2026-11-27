@@ -15,7 +15,8 @@ export type Job = {
   video_url: string | null;
   thumbnail_url: string | null;
   duration_seconds: number | null;
-  pages: number | null;
+  scenes: number | null;
+  captions?: boolean;
 };
 
 export type Health = { status: string; password_required: boolean };

@@ -13,9 +13,10 @@ from pathlib import Path
 
 from app.config import JOBS_DIR, MAX_PAGES
 from app.services import media
-from app.services.align import page_start_times
-from app.services.pdf import extract_pdf
-from app.services.render import build_props, run_render, write_props
+from app.services.beats import make_beats
+from app.services.pdf_data import extract_data
+from app.services.planner import plan_scenes
+from app.services.render import build_props, run_render, write_json
 from app.services.transcribe import transcribe
 
 log = logging.getLogger("jobs")
@@ -26,11 +27,11 @@ _queue: "queue.Queue[str]" = queue.Queue()
 
 # Progress ranges per pipeline step.
 STEPS = {
-    "pdf": (2, 10, "Membaca PDF"),
-    "audio": (10, 14, "Menyiapkan audio"),
-    "transcribe": (14, 40, "Mendengarkan narasi (speech-to-text)"),
-    "align": (40, 42, "Mencocokkan halaman dengan suara"),
-    "render": (42, 98, "Membuat animasi video"),
+    "pdf": (2, 6, "Membaca data PDF"),
+    "audio": (6, 10, "Menyiapkan audio"),
+    "transcribe": (10, 32, "Mendengarkan narasi (speech-to-text)"),
+    "plan": (32, 45, "AI menyusun adegan & grafik"),
+    "render": (45, 98, "Membuat animasi motion graphics"),
     "finish": (98, 100, "Menyelesaikan"),
 }
 
@@ -64,12 +65,15 @@ def new_job_id() -> str:
     return uuid.uuid4().hex
 
 
-def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name: str) -> dict:
+def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name: str, captions: bool = True) -> dict:
     now = time.time()
     job = {
         "id": job_id,
         "title": title,
         "template": template,
+        "captions": captions,
+        "scenes": None,
+        "planner": None,
         "status": "queued",
         "stage": "Menunggu antrean",
         "progress": 0,
@@ -128,8 +132,7 @@ def _process(job_id: str) -> None:
     _update(job_id, status="processing", error=None)
 
     _step(job_id, "pdf")
-    doc_title, pages = extract_pdf(d / "input.pdf", d / "pages", MAX_PAGES)
-    _update(job_id, pages=len(pages))
+    pdf_data = extract_data(d / "input.pdf", MAX_PAGES) if (d / "input.pdf").exists() else None
 
     _step(job_id, "audio")
     audio_src = next(d.glob("input_audio.*"))
@@ -146,12 +149,15 @@ def _process(job_id: str) -> None:
     (d / "transcript.json").write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
     _update(job_id, language=language)
 
-    _step(job_id, "align")
-    starts = page_start_times([f"{p.title} {p.text}" for p in pages], words, duration)
+    _step(job_id, "plan")
+    beats = make_beats(words, duration)
+    scenes, planner = plan_scenes(beats, pdf_data, language)
+    write_json({"planner": planner, "beats": beats, "scenes": scenes, "pdf_data": pdf_data}, d / "plan.json")
+    _update(job_id, scenes=len(scenes), planner=planner)
 
     _step(job_id, "render")
-    props = build_props(job_id, job["template"], doc_title, pages, starts, words, duration)
-    write_props(props, d / "props.json")
+    props = build_props(job_id, job["template"], beats, scenes, words, duration, language, job.get("captions", True))
+    write_json(props, d / "props.json")
     out = d / "video.mp4"
     out.unlink(missing_ok=True)
     run_render(d / "props.json", out, lambda f: _step(job_id, "render", f))

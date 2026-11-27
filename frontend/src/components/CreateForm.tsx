@@ -87,6 +87,7 @@ export default function CreateForm({ password, onCreated }: { password: string; 
   const [pdf, setPdf] = useState<File | null>(null);
   const [audio, setAudio] = useState<File | null>(null);
   const [template, setTemplate] = useState<Template>("modern");
+  const [captions, setCaptions] = useState(true);
   const [upload, setUpload] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const audioUrl = useMemo(() => (audio ? URL.createObjectURL(audio) : null), [audio]);
@@ -103,21 +104,22 @@ export default function CreateForm({ password, onCreated }: { password: string; 
     if (kind === "pdf") {
       if (f && !f.name.toLowerCase().endsWith(".pdf")) return setError("File dokumen harus PDF.");
       setPdf(f);
-      if (f && !title) setTitle(f.name.replace(/\.pdf$/i, ""));
     } else {
       setAudio(f);
+      if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, ""));
     }
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pdf || !audio) return;
+    if (!audio) return;
     setError(null);
     setUpload(0);
     const form = new FormData();
     form.append("title", title);
     form.append("template", template);
-    form.append("pdf", pdf);
+    form.append("captions", String(captions));
+    if (pdf) form.append("pdf", pdf);
     form.append("audio", audio);
     try {
       const job = await api.createJob(password, form, setUpload);
@@ -137,7 +139,9 @@ export default function CreateForm({ password, onCreated }: { password: string; 
   return (
     <form onSubmit={submit} className="h-fit rounded-2xl border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-6">
       <h2 className="text-base font-semibold">Buat video baru</h2>
-      <p className="mt-1 text-sm text-muted">Upload PDF dan audio narasi. Sistem akan membuat animasinya otomatis.</p>
+      <p className="mt-1 text-sm text-muted">
+        Upload audio narasi. AI menyusun animasi motion graphics dan grafik data dari isi suaranya. PDF opsional, dipakai sebagai sumber angka.
+      </p>
 
       <label className="mt-5 block text-xs font-medium uppercase tracking-wide text-muted">Judul</label>
       <input
@@ -150,20 +154,7 @@ export default function CreateForm({ password, onCreated }: { password: string; 
 
       <div className="mt-4 space-y-3">
         <DropZone
-          label="File PDF"
-          hint="Klik atau seret PDF ke sini (maks. 50 MB)"
-          accept=".pdf,application/pdf"
-          file={pdf}
-          onFile={pick("pdf")}
-          icon={
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-              <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
-              <path d="M14 3v5h5M9 13h6M9 17h4" />
-            </svg>
-          }
-        />
-        <DropZone
-          label="Audio ElevenLabs"
+          label="Audio ElevenLabs (wajib)"
           hint="MP3, WAV atau M4A (maks. 50 MB)"
           accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
           file={audio}
@@ -177,6 +168,19 @@ export default function CreateForm({ password, onCreated }: { password: string; 
           }
         />
         {audioUrl && <audio controls src={audioUrl} className="h-10 w-full" />}
+        <DropZone
+          label="Data PDF (opsional)"
+          hint="Angka & tabel pendukung untuk grafik"
+          accept=".pdf,application/pdf"
+          file={pdf}
+          onFile={pick("pdf")}
+          icon={
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+              <path d="M3 3v18h18" />
+              <path d="M7 16v2M12 11v7M17 6v12" />
+            </svg>
+          }
+        />
       </div>
 
       <p className="mt-5 text-xs font-medium uppercase tracking-wide text-muted">Template animasi</p>
@@ -198,17 +202,23 @@ export default function CreateForm({ password, onCreated }: { password: string; 
         ))}
       </div>
 
+      <label className="mt-4 flex cursor-pointer items-center justify-between rounded-xl border border-line px-4 py-3">
+        <span>
+          <span className="block text-sm font-medium">Subtitle</span>
+          <span className="block text-xs text-muted">Kata yang diucapkan muncul di bawah video</span>
+        </span>
+        <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} className="size-5 accent-[var(--accent)]" />
+      </label>
+
       {error && <p className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
 
       <button
-        disabled={!pdf || !audio || uploading}
+        disabled={!audio || uploading}
         className="mt-5 w-full rounded-xl bg-gradient-to-r from-accent to-[#6d5cf6] py-3 font-semibold shadow-lg shadow-accent/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {uploading ? `Mengupload… ${Math.round((upload ?? 0) * 100)}%` : "Generate Video"}
       </button>
-      {!uploading && (!pdf || !audio) && (
-        <p className="mt-2 text-center text-xs text-muted">Pilih PDF dan audio dulu.</p>
-      )}
+      {!uploading && !audio && <p className="mt-2 text-center text-xs text-muted">Pilih audio narasi dulu.</p>}
     </form>
   );
 }

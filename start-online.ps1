@@ -27,6 +27,18 @@ Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinu
     ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
 Get-Process cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
+# 0. Local AI (Ollama) that plans the scenes. Without it, a simpler rule-based planner is used.
+$ollamaUp = $false
+try { Invoke-RestMethod 'http://127.0.0.1:11434/api/version' -TimeoutSec 2 | Out-Null; $ollamaUp = $true } catch {}
+if (-not $ollamaUp -and (Get-Command ollama -ErrorAction SilentlyContinue)) {
+    Start-Process ollama -ArgumentList 'serve' -WindowStyle Hidden
+    for ($i = 0; $i -lt 20 -and -not $ollamaUp; $i++) {
+        Start-Sleep -Seconds 1
+        try { Invoke-RestMethod 'http://127.0.0.1:11434/api/version' -TimeoutSec 2 | Out-Null; $ollamaUp = $true } catch {}
+    }
+}
+if ($ollamaUp) { Say '  [ok] AI lokal (Ollama) siap' Green } else { Say '  [!] AI lokal tidak aktif, adegan disusun dengan aturan sederhana' Yellow }
+
 # 1. Server (API + website + video rendering).
 $server = Start-Process -FilePath $python -ArgumentList '-m', 'uvicorn', 'app.main:app', '--port', "$port" `
     -WorkingDirectory (Join-Path $root 'backend') -WindowStyle Hidden -PassThru `

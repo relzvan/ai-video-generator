@@ -1,4 +1,4 @@
-"""Builds Remotion props and runs the Node renderer."""
+"""Builds Remotion props for the motion-graphics composition and runs the Node renderer."""
 from __future__ import annotations
 
 import json
@@ -11,34 +11,27 @@ from pathlib import Path
 from typing import Callable
 
 from app.config import INTERNAL_BASE_URL, RENDERER_DIR, VIDEO_FPS
-from app.services.pdf import PageData
+
+LOCALES = {"id": "id-ID", "en": "en-US", "ms": "ms-MY"}
 
 
-def build_props(job_id: str, template: str, doc_title: str, pages: list[PageData],
-                starts: list[float], words: list[dict], duration: float) -> dict:
+def build_props(job_id: str, template: str, beats: list[dict], scenes: list[dict], words: list[dict],
+                duration: float, language: str | None, show_captions: bool) -> dict:
     fps = VIDEO_FPS
     total = max(1, math.ceil(duration * fps))
-    media = f"{INTERNAL_BASE_URL}/media/{job_id}"
-    scenes = []
-    for i, page in enumerate(pages):
-        start = round(starts[i] * fps)
-        end = round(starts[i + 1] * fps) if i + 1 < len(pages) else total
-        scenes.append({
-            "startFrame": start,
-            "durationInFrames": max(1, end - start),
-            "title": page.title,
-            "bullets": page.bullets,
-            "image": f"{media}/pages/{page.image_file}" if page.image_file else None,
-            "imageAspect": page.image_aspect,
-            "pageNumber": page.page_number,
-        })
+    out_scenes = []
+    for beat, scene in zip(beats, scenes):
+        start = round(beat["start"] * fps)
+        end = min(total, round(beat["end"] * fps))
+        out_scenes.append({**scene, "startFrame": start, "durationInFrames": max(1, end - start)})
     return {
         "fps": fps,
         "durationInFrames": total,
         "template": template,
-        "audioSrc": f"{media}/audio.wav",
-        "docTitle": doc_title,
-        "scenes": scenes,
+        "locale": LOCALES.get(language or "", "id-ID"),
+        "audioSrc": f"{INTERNAL_BASE_URL}/media/{job_id}/audio.wav",
+        "showCaptions": show_captions,
+        "scenes": out_scenes,
         "words": [
             {"text": w["text"], "startFrame": round(w["start"] * fps), "endFrame": max(round(w["end"] * fps), round(w["start"] * fps) + 1)}
             for w in words
@@ -46,8 +39,7 @@ def build_props(job_id: str, template: str, doc_title: str, pages: list[PageData
     }
 
 
-def run_render(props_path: Path, out_path: Path, on_progress: Callable[[float], None],
-               on_stage: Callable[[str], None] | None = None) -> None:
+def run_render(props_path: Path, out_path: Path, on_progress: Callable[[float], None]) -> None:
     node = shutil.which("node")
     if not node:
         raise RuntimeError("Node.js tidak ditemukan.")
@@ -71,8 +63,6 @@ def run_render(props_path: Path, out_path: Path, on_progress: Callable[[float], 
                 on_progress(float(line.split()[1]))
             except ValueError:
                 pass
-        elif line.startswith("STAGE ") and on_stage:
-            on_stage(line.split(maxsplit=1)[1])
     code = proc.wait()
     reader.join(timeout=5)
     if code != 0 or not out_path.exists():
@@ -80,5 +70,5 @@ def run_render(props_path: Path, out_path: Path, on_progress: Callable[[float], 
         raise RuntimeError(f"Render gagal (kode {code}). {tail}")
 
 
-def write_props(props: dict, path: Path) -> None:
-    path.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+def write_json(data, path: Path) -> None:
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")

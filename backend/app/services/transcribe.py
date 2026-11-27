@@ -1,6 +1,7 @@
 """Speech-to-text with word timestamps using faster-whisper (runs locally, free)."""
 from __future__ import annotations
 
+import re
 import threading
 from pathlib import Path
 from typing import Callable
@@ -48,8 +49,14 @@ def transcribe(audio_16k: Path, duration: float, on_progress: Callable[[float], 
     for seg in segments:
         for w in seg.words or []:
             text = w.word.strip()
-            if text:
-                words.append({"text": text, "start": float(w.start), "end": float(w.end)})
+            if not text:
+                continue
+            # Whisper sometimes splits decimals ("$12" + ".4", "4" + ",6"): glue them back together.
+            if words and re.match(r"^[.,]\d", text) and re.search(r"\d$", words[-1]["text"]):
+                words[-1]["text"] += text
+                words[-1]["end"] = float(w.end)
+                continue
+            words.append({"text": text, "start": float(w.start), "end": float(w.end)})
         if on_progress and duration > 0:
             on_progress(min(1.0, seg.end / duration))
     return words, info.language

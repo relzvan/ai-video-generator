@@ -10,16 +10,21 @@ pinned: false
 
 # AI Video Generator
 
-Upload a PDF and an ElevenLabs voice-over and get back an animated, motion-graphics style
-vertical video (1080×1920 MP4) with captions synced to the narration.
+Upload an ElevenLabs voice-over (plus, optionally, a PDF with supporting numbers) and get back a
+full motion-graphics vertical video (1080×1920 MP4): animated charts, counters and kinetic type
+driven by what the narration says.
 
 ## How it works
-1. **PDF** (PyMuPDF): each page becomes a scene with a title, up to 3 bullets and a page/image card.
-2. **Audio** (FFmpeg + faster-whisper): the narration is transcribed with per-word timestamps.
-3. **Sync**: page text is matched against the transcript, so each scene starts when the narration reaches it.
-4. **Animation** (Remotion): kinetic titles, a floating 3D card with Ken Burns zoom, staggered bullets,
-   word-highlighted captions and a progress bar. Templates: `modern`, `bold`, `minimal`.
-5. **Output**: H.264/AAC MP4, BT.709, 30 fps.
+1. **Audio** (FFmpeg + faster-whisper): transcribed with per-word timestamps, then cut into 3–9 s beats.
+2. **PDF data** (PyMuPDF, optional): number facts and tables only; the PDF itself is never shown.
+3. **Scene planner** (local LLM via Ollama, `qwen3:4b`): picks one scene per beat: hook, kinetic,
+   stat, bar/line chart, donut, comparison, list, icon, quote, outro. Every number shown must be
+   spoken in that beat or come from the PDF; otherwise the scene is downgraded. Without Ollama a
+   rule-based planner is used.
+4. **Animation** (Remotion): scene library in `renderer/src/motion/`, shape transitions between
+   scenes, animated backdrop, audio-reactive glow and equalizer, optional word-highlighted captions.
+   Templates: `modern`, `bold`, `minimal`. Preview every scene type with `npx remotion studio src/index.ts`.
+5. **Output**: H.264/AAC MP4, BT.709, 30 fps. `storage/jobs/<id>/plan.json` shows the plan for each video.
 
 ## Structure
 ```

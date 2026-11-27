@@ -47,15 +47,18 @@ def list_jobs():
 
 @router.post("/jobs", status_code=201)
 async def create_job(
-    pdf: UploadFile = File(...),
     audio: UploadFile = File(...),
+    pdf: UploadFile | None = File(None),
     title: str = Form(""),
     template: str = Form("modern"),
+    captions: bool = Form(True),
 ):
     if template not in TEMPLATES:
         raise HTTPException(status_code=400, detail="Template tidak dikenal.")
-    if Path(pdf.filename or "").suffix.lower() != ".pdf":
-        raise HTTPException(status_code=400, detail="File dokumen harus PDF.")
+    if pdf is not None and not pdf.filename:
+        pdf = None
+    if pdf is not None and Path(pdf.filename or "").suffix.lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="File data harus PDF.")
     audio_ext = Path(audio.filename or "").suffix.lower()
     if audio_ext not in AUDIO_EXTS:
         raise HTTPException(status_code=400, detail="Format audio harus MP3, WAV, M4A, AAC, OGG atau FLAC.")
@@ -64,15 +67,16 @@ async def create_job(
     d = jobs.job_dir(job_id)
     d.mkdir(parents=True)
     try:
-        await _save_upload(pdf, d / "input.pdf")
+        if pdf is not None:
+            await _save_upload(pdf, d / "input.pdf")
         await _save_upload(audio, d / f"input_audio{audio_ext}")
     except HTTPException:
         import shutil
 
         shutil.rmtree(d, ignore_errors=True)
         raise
-    name = title.strip()[:120] or Path(pdf.filename or "Video").stem
-    return jobs.create_job(job_id, name, template, pdf.filename or "", audio.filename or "")
+    name = title.strip()[:120] or Path(audio.filename or "Video").stem
+    return jobs.create_job(job_id, name, template, pdf.filename if pdf else "", audio.filename or "", captions)
 
 
 @router.get("/jobs/{job_id}")

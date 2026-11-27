@@ -1,48 +1,52 @@
 import React from "react";
 import { Composition } from "remotion";
-import { AutoVideo } from "./AutoVideo";
-import type { VideoProps } from "./types";
+import { MotionVideo } from "./motion/MotionVideo";
+import type { MotionProps, MotionScene } from "./motion/types";
 
 const fps = 30;
 
-// Sample props so the composition can be previewed in Remotion Studio.
-const sampleProps: VideoProps = {
+const base: Omit<MotionScene, "type" | "startFrame" | "durationInFrames"> = {
+  headline: "",
+  sub: "",
+  emphasis: "",
+  value: null,
+  prefix: "",
+  suffix: "",
+  items: [],
+  icon: "lightbulb",
+};
+
+// One sample of every scene type, 4 s each, for previews and visual tests.
+const samples: Partial<MotionScene>[] = [
+  { type: "hook", headline: "Bisnis Digital Tumbuh Pesat", sub: "Data penjualan 2021–2025", emphasis: "Pesat" },
+  { type: "stat", headline: "Kenaikan penjualan tahun ini", value: 35, suffix: "%" },
+  { type: "bar_chart", headline: "Pendapatan per kanal", suffix: " M", items: [{ label: "Toko", value: 1.2 }, { label: "Web", value: 2.8 }, { label: "App", value: 4.1 }, { label: "Mitra", value: 1.9 }] },
+  { type: "line_chart", headline: "Pengguna aktif per tahun", suffix: " jt", items: [{ label: "2021", value: 1.1 }, { label: "2022", value: 1.8 }, { label: "2023", value: 2.4 }, { label: "2024", value: 3.9 }, { label: "2025", value: 5.2 }] },
+  { type: "donut", headline: "Transaksi lewat ponsel", value: 72 },
+  { type: "comparison", headline: "Biaya sebelum vs sesudah", prefix: "Rp", suffix: " jt", items: [{ label: "2024", value: 120 }, { label: "2025", value: 84 }] },
+  { type: "list", headline: "Tiga kunci sukses", items: [{ label: "Fokus ke pelanggan", value: null }, { label: "Otomasi proses", value: null }, { label: "Data jadi keputusan", value: null }] },
+  { type: "icon", headline: "Keamanan data jadi prioritas", icon: "shield", emphasis: "prioritas" },
+  { type: "kinetic", headline: "Kecepatan adalah segalanya", emphasis: "segalanya" },
+  { type: "quote", headline: "Data tanpa cerita hanyalah angka. Cerita tanpa data hanyalah opini." },
+  { type: "outro", headline: "Mulai Sekarang Juga", sub: "Ikuti untuk insight berikutnya" },
+];
+
+const SCENE = fps * 4;
+const sampleProps: MotionProps = {
   fps,
-  durationInFrames: fps * 12,
+  durationInFrames: SCENE * samples.length,
   template: "modern",
+  locale: "id-ID",
   audioSrc: null,
-  docTitle: "Contoh Dokumen",
-  scenes: [
-    {
-      startFrame: 0,
-      durationInFrames: fps * 6,
-      title: "Ubah PDF Jadi Video Otomatis",
-      bullets: ["Upload PDF dan audio", "Animasi dibuat otomatis", "Siap untuk Reels & TikTok"],
-      image: null,
-      imageAspect: 0.75,
-      pageNumber: 1,
-    },
-    {
-      startFrame: fps * 6,
-      durationInFrames: fps * 6,
-      title: "Subtitle Mengikuti Suara",
-      bullets: ["Setiap kata disorot saat diucapkan"],
-      image: null,
-      imageAspect: 0.75,
-      pageNumber: 2,
-    },
-  ],
-  words: "Ini adalah contoh subtitle yang bergerak mengikuti suara narasi kamu.".split(" ").map((text, i) => ({
-    text,
-    startFrame: 15 + i * 12,
-    endFrame: 15 + i * 12 + 10,
-  })),
+  showCaptions: false,
+  scenes: samples.map((s, i) => ({ ...base, ...s, startFrame: i * SCENE, durationInFrames: SCENE }) as MotionScene),
+  words: [],
 };
 
 export const RemotionRoot: React.FC = () => (
   <Composition
-    id="AutoVideo"
-    component={AutoVideo}
+    id="MotionVideo"
+    component={MotionVideo}
     width={1080}
     height={1920}
     fps={fps}

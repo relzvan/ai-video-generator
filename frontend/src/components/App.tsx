@@ -79,7 +79,7 @@ export default function App() {
         </div>
         <div>
           <h1 className="text-lg font-semibold leading-tight">AI Video Generator</h1>
-          <p className="text-sm text-muted">PDF + suara ElevenLabs → video motion graphics 9:16</p>
+          <p className="text-sm text-muted">Suara ElevenLabs (+ data PDF) → video motion graphics 9:16</p>
         </div>
       </header>
 

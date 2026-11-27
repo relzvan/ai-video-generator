@@ -74,7 +74,7 @@ function JobCard({ job, onOpen, password, onChanged }: { job: Job; onOpen: () =>
           <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${s.cls}`}>{s.label}</span>
         </div>
         <p className="mt-1 text-xs text-muted">
-          {[fmtDate(job.created_at), job.template[0].toUpperCase() + job.template.slice(1), job.pages && `${job.pages} halaman`, fmtDuration(job.duration_seconds)]
+          {[fmtDate(job.created_at), job.template[0].toUpperCase() + job.template.slice(1), job.scenes && `${job.scenes} adegan`, fmtDuration(job.duration_seconds)]
             .filter(Boolean)
             .join(" · ")}
         </p>
