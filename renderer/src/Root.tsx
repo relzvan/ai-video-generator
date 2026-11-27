@@ -36,6 +36,7 @@ const sampleProps: MotionProps = {
   fps,
   durationInFrames: SCENE * samples.length,
   template: "modern",
+  style: null,
   locale: "id-ID",
   audioSrc: null,
   showCaptions: false,

@@ -90,7 +90,8 @@ STOPWORDS = set("""yang dan di ke dari untuk dengan ini itu adalah pada juga dal
 kamu anda mereka ada atau karena jadi sudah lebih para saat agar oleh sebagai the and of to in a is for that
 it on with as are this be was by from at an or have has you we they their our your will can more
 than all now just only very so then there here what which who about over into its it's been
-sangat hanya saja masih semua sekarang lalu kemudian bahwa tersebut""".split())
+sangat hanya saja masih semua sekarang lalu kemudian bahwa tersebut
+million billion thousand trillion percent ribu juta miliar milyar triliun persen""".split())
 
 KEYWORD_ICONS = [
     (r"naik|tumbuh|growth|increase|meningkat|up", "trending_up"), (r"turun|decline|decrease|drop|menurun", "trending_down"),
@@ -106,27 +107,35 @@ KEYWORD_ICONS = [
 ]
 
 
-def _call_ollama(prompt: str, timeout: int = 900) -> dict:
+def call_ollama(prompt: str, schema: dict, model: str = OLLAMA_MODEL, images: list[str] | None = None,
+                temperature: float = 0.5, timeout: int = 900) -> dict:
+    """Chat call with a JSON-schema constrained answer. images: base64 strings (vision models)."""
+    message: dict = {"role": "user", "content": prompt}
+    if images:
+        message["images"] = images
     body = json.dumps({
-        "model": OLLAMA_MODEL,
+        "model": model,
         "stream": False,
         "think": False,
-        "format": SCHEMA,
-        "messages": [{"role": "user", "content": prompt}],
-        "options": {"temperature": 0.5, "num_ctx": 8192},
+        "format": schema,
+        "messages": [message],
+        "options": {"temperature": temperature, "num_ctx": 8192},
     }).encode()
     req = urllib.request.Request(f"{OLLAMA_URL}/api/chat", data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(json.loads(resp.read())["message"]["content"])
 
 
-def ollama_available() -> bool:
+def ollama_models() -> list[str]:
     try:
         with urllib.request.urlopen(f"{OLLAMA_URL}/api/tags", timeout=3) as resp:
-            names = [m["name"] for m in json.loads(resp.read()).get("models", [])]
-        return any(n == OLLAMA_MODEL or n.startswith(OLLAMA_MODEL + ":") for n in names)
+            return [m["name"] for m in json.loads(resp.read()).get("models", [])]
     except Exception:  # noqa: BLE001
-        return False
+        return []
+
+
+def ollama_available(model: str = OLLAMA_MODEL) -> bool:
+    return any(n == model or n.startswith(model + ":") for n in ollama_models())
 
 
 def _short(text: str, words: int) -> str:
@@ -136,7 +145,7 @@ def _short(text: str, words: int) -> str:
 
 
 def _keywords(text: str, n: int = 4) -> str:
-    words = [w.strip(".,!?;:\"'()") for w in text.split()]
+    words = [w.strip(".,!?;:\"'()$€£%") for w in text.split()]
     picked = [w for w in words if w and w.lower() not in STOPWORDS and not w.isdigit()]
     return " ".join(picked[:n]) or _short(text, n)
 
@@ -149,8 +158,17 @@ def _icon_for(text: str) -> str:
     return "lightbulb"
 
 
+def _is_year(v: float, unit: str = "") -> bool:
+    return not unit and float(v).is_integer() and 1900 <= v <= 2100
+
+
 def _first_number_scene(text: str) -> dict | None:
-    m = re.search(r"(\d+(?:[.,]\d+)*)\s*(%|persen|percent|ribu|juta|miliar|triliun|thousand|million|billion)?", text, re.I)
+    m = None
+    for cand in re.finditer(r"(\d+(?:[.,]\d+)*)\s*(%|persen|percent|ribu|juta|miliar|triliun|thousand|million|billion)?", text, re.I):
+        nums = find_numbers(cand.group(0))
+        if nums and not _is_year(nums[0], cand.group(2) or ""):  # years are labels, not statistics
+            m = cand
+            break
     if not m:
         return None
     nums = find_numbers(m.group(0))
@@ -181,21 +199,23 @@ def _rule_scene(i: int, n: int, beat: dict) -> dict:
     return {"type": "kinetic", "headline": kw, "emphasis": max(kw.split(), key=len) if kw else ""}
 
 
-def _validate(raw: dict, beat: dict, known: list[float], i: int, n: int, other_beats: list[float]) -> dict:
-    """Cleans one LLM scene. Downgrades it when data is missing or numbers are not backed by the sources.
+def _validate(raw: dict, beat: dict, known: list[float], i: int, n: int, other_beats: list[float], strict: bool = True) -> dict:
+    """Cleans one scene. Downgrades it when data is missing or numbers are not backed by the sources.
 
     other_beats: numbers spoken in the other beats. A number that is spoken elsewhere but not in
     this beat belongs to another scene, so it is not shown here.
+    strict=False is used for user revisions: the user's choices are respected (no automatic
+    type changes), only broken data is cleaned up.
     """
     here = find_numbers(beat["text"])
     t = raw.get("type") if raw.get("type") in SCENE_TYPES else "kinetic"
-    if t in ("stat", "donut") and isinstance(raw.get("value"), (int, float)):
+    if strict and t in ("stat", "donut") and isinstance(raw.get("value"), (int, float)):
         v = float(raw["value"])
         if not is_supported(v, here) and is_supported(v, other_beats):
             raw = _rule_scene(i, n, beat)  # misplaced number: rebuild this scene from its own narration
             t = raw["type"]
     # The narration mentions a number but the scene ignores it: show the number.
-    if t in ("kinetic", "icon", "quote") and here and 0 < i < n - 1:
+    if strict and t in ("kinetic", "icon", "quote") and here and 0 < i < n - 1:
         upgraded = _first_number_scene(beat["text"])
         if upgraded:
             raw, t = upgraded, "stat"
@@ -221,7 +241,9 @@ def _validate(raw: dict, beat: dict, known: list[float], i: int, n: int, other_b
 
     if t in ("bar_chart", "line_chart"):
         good = [it for it in numeric if backed(it["value"])]
-        if len(good) >= 2 and len(good) >= len(numeric) * 0.6:
+        if t == "line_chart" and len(good) == 2:
+            scene.update(type="comparison", items=good)  # a 2-point "trend" reads better as before/after
+        elif len(good) >= 2 and len(good) >= len(numeric) * 0.6:
             scene["items"] = good[:6 if t == "bar_chart" else 8]
         elif isinstance(value, (int, float)) and backed(value):
             scene.update(type="stat", value=float(value))
@@ -234,6 +256,8 @@ def _validate(raw: dict, beat: dict, known: list[float], i: int, n: int, other_b
         else:
             scene["type"] = "kinetic"
     elif t in ("stat", "donut"):
+        if isinstance(value, (int, float)) and _is_year(value, scene["suffix"].strip()) and strict:
+            value = None  # a year is not a statistic
         if isinstance(value, (int, float)) and backed(value):
             scene["value"] = float(value)
             if t == "donut" and not 0 <= value <= 100:
@@ -243,8 +267,11 @@ def _validate(raw: dict, beat: dict, known: list[float], i: int, n: int, other_b
         else:
             fallback = _first_number_scene(beat["text"])
             if fallback:
-                # New number, so the headline must describe it too.
-                scene.update({k: fallback[k] for k in ("type", "value", "suffix", "prefix", "headline")})
+                scene.update({k: fallback[k] for k in ("type", "value", "suffix", "prefix")})
+                # Keep the AI's wording unless it quotes a (now wrong) number or is too thin.
+                ai_headline = raw.get("headline") or ""
+                if re.search(r"\d", ai_headline) or len(ai_headline.split()) < 2:
+                    scene["headline"] = fallback["headline"]
             else:
                 scene["type"] = "kinetic"
     elif t == "list":
@@ -258,6 +285,8 @@ def _validate(raw: dict, beat: dict, known: list[float], i: int, n: int, other_b
         words = scene["headline"].split()
         if scene["emphasis"] not in words:
             scene["emphasis"] = max(words, key=len) if words else ""
+    if not strict:
+        return scene
     # Opening and closing scenes.
     if i == 0 and scene["type"] in ("kinetic", "icon", "quote", "list"):
         scene["type"] = "hook"
@@ -266,11 +295,15 @@ def _validate(raw: dict, beat: dict, known: list[float], i: int, n: int, other_b
     return scene
 
 
-def plan_scenes(beats: list[dict], pdf_data: dict | None, language: str | None) -> tuple[list[dict], str]:
+def language_name(language: str | None) -> str:
+    return {"id": "Indonesian", "en": "English", "ms": "Malay"}.get(language or "", "the same language as the narration")
+
+
+def plan_scenes(beats: list[dict], pdf_data: dict | None, language: str | None, style_hint: str = "") -> tuple[list[dict], str]:
     """Returns (scenes aligned 1:1 with beats, planner name)."""
     n = len(beats)
     known = find_numbers(" ".join(b["text"] for b in beats) + " " + data_numbers_text(pdf_data))
-    lang = {"id": "Indonesian", "en": "English", "ms": "Malay"}.get(language or "", "the same language as the narration")
+    lang = language_name(language)
 
     raw_scenes: dict[int, dict] = {}
     planner = "rules"
@@ -281,8 +314,10 @@ def plan_scenes(beats: list[dict], pdf_data: dict | None, language: str | None) 
             data=data_as_prompt(pdf_data),
             beats="\n".join(f"{i + 1}. ({b['end'] - b['start']:.1f}s) {b['text'] or '(music)'}" for i, b in enumerate(beats)),
         )
+        if style_hint:
+            prompt += f"\nVISUAL STYLE PREFERENCE (from a reference video): {style_hint}\n"
         try:
-            result = _call_ollama(prompt)
+            result = call_ollama(prompt, SCHEMA)
             for s in result.get("scenes", []):
                 idx = int(s.get("beat", 0)) - 1
                 if 0 <= idx < n and idx not in raw_scenes:

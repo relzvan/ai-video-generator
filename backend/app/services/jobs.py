@@ -1,4 +1,9 @@
-"""Job store (one JSON file per job) and a single background worker that runs the pipeline."""
+"""Job store and the single background worker.
+
+A job = one narration → video project. Every render (the first one and each revision) creates a
+numbered version (scenes_vN.json + video_vN.mp4), so earlier versions can be restored.
+The same worker also analyses reference styles, so only one heavy task runs at a time.
+"""
 from __future__ import annotations
 
 import json
@@ -11,8 +16,8 @@ import traceback
 import uuid
 from pathlib import Path
 
-from app.config import JOBS_DIR, MAX_PAGES
-from app.services import media
+from app.config import JOBS_DIR, MAX_PAGES, TEMPLATES
+from app.services import media, style as styles
 from app.services.beats import make_beats
 from app.services.pdf_data import extract_data
 from app.services.planner import plan_scenes
@@ -23,16 +28,16 @@ log = logging.getLogger("jobs")
 
 _lock = threading.RLock()
 _jobs: dict[str, dict] = {}
-_queue: "queue.Queue[str]" = queue.Queue()
+_queue: "queue.Queue[tuple[str, str, dict]]" = queue.Queue()
 
-# Progress ranges per pipeline step.
+# Progress ranges per pipeline step (first render).
 STEPS = {
-    "pdf": (2, 6, "Membaca data PDF"),
-    "audio": (6, 10, "Menyiapkan audio"),
-    "transcribe": (10, 32, "Mendengarkan narasi (speech-to-text)"),
-    "plan": (32, 45, "AI menyusun adegan & grafik"),
-    "render": (45, 98, "Membuat animasi motion graphics"),
-    "finish": (98, 100, "Menyelesaikan"),
+    "pdf": (2, 6, "Reading PDF data"),
+    "audio": (6, 10, "Preparing audio"),
+    "transcribe": (10, 32, "Listening to the narration"),
+    "plan": (32, 45, "AI is planning scenes & charts"),
+    "render": (45, 98, "Animating"),
+    "finish": (98, 100, "Finishing"),
 }
 
 
@@ -65,6 +70,25 @@ def new_job_id() -> str:
     return uuid.uuid4().hex
 
 
+def valid_template(template: str) -> bool:
+    if template in TEMPLATES:
+        return True
+    if template.startswith("style:"):
+        s = styles.load(template[6:])
+        return bool(s and s.get("status") == "done")
+    return False
+
+
+def template_names() -> list[str]:
+    return list(TEMPLATES) + [f"style:{s['id']}" for s in styles.list_styles() if s.get("status") == "done"]
+
+
+def _style_for(template: str) -> dict | None:
+    return styles.load(template[6:]) if template.startswith("style:") else None
+
+
+# ---------- public API ----------
+
 def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name: str, captions: bool = True) -> dict:
     now = time.time()
     job = {
@@ -72,10 +96,8 @@ def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name
         "title": title,
         "template": template,
         "captions": captions,
-        "scenes": None,
-        "planner": None,
         "status": "queued",
-        "stage": "Menunggu antrean",
+        "stage": "Waiting in queue",
         "progress": 0,
         "created_at": now,
         "updated_at": now,
@@ -85,13 +107,17 @@ def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name
         "video_url": None,
         "thumbnail_url": None,
         "duration_seconds": None,
-        "pages": None,
+        "scenes": None,
+        "planner": None,
         "language": None,
+        "versions": [],
+        "current_version": None,
+        "pending_render": None,
     }
     with _lock:
         _jobs[job_id] = job
         _save(job)
-    _queue.put(job_id)
+    _queue.put(("job", job_id, {}))
     return dict(job)
 
 
@@ -121,9 +147,100 @@ def retry_job(job_id: str) -> dict | None:
         job = _jobs.get(job_id)
         if not job or job["status"] != "failed":
             return None
-    job = _update(job_id, status="queued", stage="Menunggu antrean", progress=0, error=None)
-    _queue.put(job_id)
+    if job.get("pending_render"):  # a failed revision: render it again
+        job = _update(job_id, status="queued", stage="Waiting in queue", progress=0, error=None)
+        _queue.put(("render", job_id, job["pending_render"]))
+        return job
+    if job.get("versions"):  # failed revision whose request was lost: just go back to the last good version
+        return _update(job_id, status="done", stage="Ready", progress=100, error=None)
+    job = _update(job_id, status="queued", stage="Waiting in queue", progress=0, error=None)
+    _queue.put(("job", job_id, {}))
     return job
+
+
+def plan_data(job_id: str) -> dict:
+    """Beats, scenes of the current version, PDF data and look; used by the revision tools."""
+    job = get_job(job_id)
+    d = job_dir(job_id)
+    plan = json.loads((d / "plan.json").read_text(encoding="utf-8"))
+    current = json.loads((d / f"scenes_v{job['current_version']}.json").read_text(encoding="utf-8"))
+    return {
+        "beats": plan["beats"],
+        "pdf_data": plan.get("pdf_data"),
+        "scenes": current["scenes"],
+        "look": {"template": current["template"], "captions": current["captions"]},
+        "language": job.get("language"),
+    }
+
+
+def queue_revision(job_id: str, scenes: list[dict], template: str, captions: bool, note: str) -> dict:
+    with _lock:
+        job = _jobs.get(job_id)
+        if not job or job["status"] in ("queued", "processing"):
+            raise RuntimeError("This video is still being processed. Wait until it is finished.")
+    payload = {"scenes": scenes, "template": template, "captions": captions, "note": note[:300]}
+    job = _update(job_id, status="queued", stage="Waiting in queue", progress=0, error=None, pending_render=payload)
+    _queue.put(("render", job_id, payload))
+    return job
+
+
+def restore_version(job_id: str, number: int) -> dict | None:
+    job = get_job(job_id)
+    if not job or job["status"] in ("queued", "processing"):
+        return None
+    v = next((v for v in job["versions"] if v["number"] == number), None)
+    if not v:
+        return None
+    return _update(job_id, current_version=number, video_url=v["video_url"], thumbnail_url=v["thumbnail_url"],
+                   template=v["template"], captions=v["captions"], scenes=v["scenes"])
+
+
+# ---------- styles ----------
+
+def queue_style(style_id: str) -> None:
+    _queue.put(("style", style_id, {}))
+
+
+def _process_style(style_id: str) -> None:
+    def progress(stage: str, fraction: float) -> None:
+        s = styles.load(style_id)
+        if s:
+            s.update(status="processing", stage=stage, progress=round(fraction * 100))
+            styles.save(s)
+    progress("Starting", 0.01)
+    styles.save(styles.analyze(style_id, progress))
+
+
+# ---------- rendering ----------
+
+def _render_version(job_id: str, scenes: list[dict], template: str, captions: bool, note: str,
+                    progress=None) -> None:
+    d = job_dir(job_id)
+    job = get_job(job_id)
+    plan = json.loads((d / "plan.json").read_text(encoding="utf-8"))
+    words = json.loads((d / "transcript.json").read_text(encoding="utf-8"))
+    number = max([v["number"] for v in job["versions"]], default=0) + 1
+    style = _style_for(template)
+
+    write_json({"scenes": scenes, "template": template, "captions": captions, "note": note}, d / f"scenes_v{number}.json")
+    props = build_props(job_id, template, plan["beats"], scenes, words, job["duration_seconds"], job.get("language"),
+                        captions, styles.render_style(style) if style else None)
+    write_json(props, d / f"props_v{number}.json")
+    out = d / f"video_v{number}.mp4"
+    out.unlink(missing_ok=True)
+    run_render(d / f"props_v{number}.json", out, progress or (lambda f: _update(job_id, stage="Rendering revision", progress=round(5 + 90 * f, 1))))
+
+    thumb_url = None
+    try:
+        media.make_thumbnail(out, d / f"thumb_v{number}.jpg", min(1.5, job["duration_seconds"] / 2))
+        thumb_url = f"/media/{job_id}/thumb_v{number}.jpg"
+    except Exception:  # noqa: BLE001 - optional
+        pass
+    version = {"number": number, "created_at": time.time(), "note": note, "template": template, "captions": captions,
+               "video_url": f"/media/{job_id}/video_v{number}.mp4", "thumbnail_url": thumb_url, "scenes": len(scenes)}
+    _update(job_id, status="done", stage="Ready", progress=100, versions=job["versions"] + [version], current_version=number,
+            video_url=version["video_url"], thumbnail_url=thumb_url, template=template, captions=captions,
+            scenes=len(scenes), pending_render=None)
 
 
 def _process(job_id: str) -> None:
@@ -150,52 +267,63 @@ def _process(job_id: str) -> None:
     _update(job_id, language=language)
 
     _step(job_id, "plan")
-    beats = make_beats(words, duration)
-    scenes, planner = plan_scenes(beats, pdf_data, language)
+    style = _style_for(job["template"])
+    beats = make_beats(words, duration, target=style["beat_seconds"] if style else 6.5)
+    scenes, planner = plan_scenes(beats, pdf_data, language, style["hint"] if style else "")
     write_json({"planner": planner, "beats": beats, "scenes": scenes, "pdf_data": pdf_data}, d / "plan.json")
     _update(job_id, scenes=len(scenes), planner=planner)
 
     _step(job_id, "render")
-    props = build_props(job_id, job["template"], beats, scenes, words, duration, language, job.get("captions", True))
-    write_json(props, d / "props.json")
-    out = d / "video.mp4"
-    out.unlink(missing_ok=True)
-    run_render(d / "props.json", out, lambda f: _step(job_id, "render", f))
-
-    _step(job_id, "finish")
-    try:
-        media.make_thumbnail(out, d / "thumb.jpg", min(1.5, duration / 2))
-        thumb = f"/media/{job_id}/thumb.jpg"
-    except Exception:  # noqa: BLE001 - a thumbnail is optional
-        thumb = None
-    _update(job_id, status="done", stage="Selesai", progress=100,
-            video_url=f"/media/{job_id}/video.mp4", thumbnail_url=thumb)
+    _render_version(job_id, scenes, job["template"], job.get("captions", True), "First version",
+                    progress=lambda f: _step(job_id, "render", f))
 
 
 def _worker() -> None:
     while True:
-        job_id = _queue.get()
+        kind, item_id, payload = _queue.get()
         try:
-            if get_job(job_id):
-                _process(job_id)
+            if kind == "style":
+                _process_style(item_id)
+            elif get_job(item_id):
+                if kind == "job":
+                    _process(item_id)
+                else:
+                    _update(item_id, status="processing", stage="Rendering revision", progress=2)
+                    _render_version(item_id, payload["scenes"], payload["template"], payload["captions"], payload["note"])
         except Exception as exc:  # noqa: BLE001
-            log.error("Job %s failed:\n%s", job_id, traceback.format_exc())
-            if get_job(job_id):
-                _update(job_id, status="failed", stage="Gagal", error=str(exc)[:1500])
+            log.error("%s %s failed:\n%s", kind, item_id, traceback.format_exc())
+            if kind == "style":
+                s = styles.load(item_id)
+                if s:
+                    s.update(status="failed", stage="Failed", error=str(exc)[:800])
+                    styles.save(s)
+            elif get_job(item_id):
+                _update(item_id, status="failed", stage="Failed", error=str(exc)[:1500])
         finally:
             _queue.task_done()
 
 
 def start() -> None:
-    """Loads saved jobs and starts the worker thread. Jobs interrupted by a restart are re-queued."""
+    """Loads saved jobs/styles and starts the worker. Work interrupted by a restart is re-queued."""
     for path in sorted(JOBS_DIR.glob("*/job.json")):
         try:
             job = json.loads(path.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
             continue
+        job.setdefault("versions", [])
+        job.setdefault("current_version", None)
+        job.setdefault("pending_render", None)
         _jobs[job["id"]] = job
         if job["status"] in ("queued", "processing"):
-            job.update(status="queued", stage="Menunggu antrean", progress=0)
+            job.update(status="queued", stage="Waiting in queue", progress=0)
             _save(job)
-            _queue.put(job["id"])
+            if job.get("pending_render"):
+                _queue.put(("render", job["id"], job["pending_render"]))
+            else:
+                _queue.put(("job", job["id"], {}))
+    for s in styles.list_styles():
+        if s.get("status") in ("queued", "processing"):
+            s.update(status="queued", stage="Waiting in queue", progress=0)
+            styles.save(s)
+            _queue.put(("style", s["id"], {}))
     threading.Thread(target=_worker, name="render-worker", daemon=True).start()

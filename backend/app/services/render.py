@@ -16,7 +16,7 @@ LOCALES = {"id": "id-ID", "en": "en-US", "ms": "ms-MY"}
 
 
 def build_props(job_id: str, template: str, beats: list[dict], scenes: list[dict], words: list[dict],
-                duration: float, language: str | None, show_captions: bool) -> dict:
+                duration: float, language: str | None, show_captions: bool, style: dict | None = None) -> dict:
     fps = VIDEO_FPS
     total = max(1, math.ceil(duration * fps))
     out_scenes = []
@@ -27,8 +27,9 @@ def build_props(job_id: str, template: str, beats: list[dict], scenes: list[dict
     return {
         "fps": fps,
         "durationInFrames": total,
-        "template": template,
-        "locale": LOCALES.get(language or "", "id-ID"),
+        "template": template if not template.startswith("style:") else "modern",
+        "style": style,
+        "locale": LOCALES.get(language or "", "en-US"),
         "audioSrc": f"{INTERNAL_BASE_URL}/media/{job_id}/audio.wav",
         "showCaptions": show_captions,
         "scenes": out_scenes,

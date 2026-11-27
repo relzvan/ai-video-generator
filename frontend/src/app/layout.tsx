@@ -14,12 +14,12 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "AI Video Generator",
-  description: "Ubah PDF dan audio ElevenLabs menjadi video motion graphics vertikal 9:16 secara otomatis.",
+  description: "Turn a voice-over (and optional PDF data) into a vertical 9:16 motion-graphics video automatically.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="id" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full">{children}</body>
     </html>
   );

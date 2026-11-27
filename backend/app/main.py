@@ -11,9 +11,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.config import APP_PASSWORD, FRONTEND_DIST, FRONTEND_ORIGINS, JOBS_DIR, WHISPER_MODEL
+from app.config import APP_PASSWORD, FRONTEND_DIST, FRONTEND_ORIGINS, JOBS_DIR, OLLAMA_MODEL, WHISPER_MODEL
 from app.routes import jobs as jobs_routes
+from app.routes import styles as styles_routes
 from app.services import jobs
+from app.services.planner import ollama_available
+from app.services.style import STYLES_DIR, vision_model
 
 logging.basicConfig(level=logging.INFO)
 
@@ -43,14 +46,18 @@ def health():
         "ffprobe": shutil.which("ffprobe") is not None,
         "node": shutil.which("node") is not None,
         "whisper_model": WHISPER_MODEL,
+        "planner_ai": ollama_available(OLLAMA_MODEL),
+        "vision_ai": vision_model(),
         "password_required": bool(APP_PASSWORD),
     }
 
 
 app.include_router(jobs_routes.router)
+app.include_router(styles_routes.router)
 
-# Job folders use random 32-char ids, so media URLs are not guessable.
+# Job/style folders use random 32-char ids, so media URLs are not guessable.
 app.mount("/media", StaticFiles(directory=JOBS_DIR), name="media")
+app.mount("/styles-media", StaticFiles(directory=STYLES_DIR), name="styles-media")
 
 if FRONTEND_DIST.exists():
     app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="site")

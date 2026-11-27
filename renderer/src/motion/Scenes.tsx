@@ -54,8 +54,18 @@ const Words: React.FC<{
         const d = delay + i * stagger;
         const p = interpolate(frame, [d, d + 16], [0, 1], { ...CLAMP, easing: EASE });
         const isEmph = emph !== "" && norm(w) === emph;
+        // Reference styles with serif-italic accents set the key word in an elegant italic serif.
+        const serif = isEmph && theme.emphasisFont;
         return (
-          <span key={i} style={{ display: "inline-block", ...riseStyle(p, size * 0.3), color: isEmph ? theme.accent : color ?? theme.text }}>
+          <span
+            key={i}
+            style={{
+              display: "inline-block",
+              ...riseStyle(p, size * 0.3),
+              color: isEmph && !serif ? theme.accent : color ?? theme.text,
+              ...(serif ? { fontFamily: theme.emphasisFont, fontStyle: "italic", fontWeight: 400, fontSize: size * 1.12, letterSpacing: 0, textTransform: "none" as const } : {}),
+            }}
+          >
             {w}
           </span>
         );

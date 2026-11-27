@@ -1,7 +1,7 @@
 import React from "react";
 import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { Captions } from "../components/Captions";
-import { getTheme } from "../themes";
+import { getTheme, themeFromStyle } from "../themes";
 import { Backdrop } from "./Backdrop";
 import { SceneSwitch } from "./Scenes";
 import { SceneFrame } from "./Transitions";
@@ -18,8 +18,8 @@ const ProgressBar: React.FC<{ color: string }> = ({ color }) => {
   );
 };
 
-export const MotionVideo: React.FC<MotionProps> = ({ template, locale, audioSrc, showCaptions, scenes, words, durationInFrames }) => {
-  const theme = getTheme(template);
+export const MotionVideo: React.FC<MotionProps> = ({ template, style, locale, audioSrc, showCaptions, scenes, words, durationInFrames }) => {
+  const theme = style ? themeFromStyle(style) : getTheme(template);
   return (
     <AbsoluteFill style={{ backgroundColor: theme.bg, fontFamily: theme.bodyFont }}>
       <Backdrop theme={theme} />

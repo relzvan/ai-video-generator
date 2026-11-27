@@ -1,15 +1,16 @@
 """Cuts the narration into short beats (one scene each), on sentence boundaries where possible."""
 from __future__ import annotations
 
-MIN_LEN = 2.8
-TARGET_MAX = 6.5
-HARD_MAX = 9.0
 
+def make_beats(words: list[dict], duration: float, target: float = 6.5) -> list[dict]:
+    """Returns [{start, end, text}] covering 0..duration.
 
-def make_beats(words: list[dict], duration: float) -> list[dict]:
-    """Returns [{start, end, text}] covering 0..duration."""
+    target: preferred beat length in seconds (a reference style with fast cuts lowers it).
+    """
+    min_len = max(1.8, target * 0.43)
+    hard_max = target * 1.4
     if not words:
-        n = max(1, round(duration / 5))
+        n = max(1, round(duration / target))
         return [{"start": duration * i / n, "end": duration * (i + 1) / n, "text": ""} for i in range(n)]
 
     groups: list[list[dict]] = []
@@ -18,15 +19,15 @@ def make_beats(words: list[dict], duration: float) -> list[dict]:
         cur.append(w)
         length = cur[-1]["end"] - cur[0]["start"]
         t = w["text"]
-        if (length >= MIN_LEN and t.endswith((".", "!", "?"))) \
-                or (length >= TARGET_MAX and t.endswith((",", ";", ":"))) \
-                or length >= HARD_MAX:
+        if (length >= min_len and t.endswith((".", "!", "?"))) \
+                or (length >= target and t.endswith((",", ";", ":"))) \
+                or length >= hard_max:
             groups.append(cur)
             cur = []
     if cur:
         groups.append(cur)
     # Fold a too-short tail into the previous beat.
-    if len(groups) > 1 and groups[-1][-1]["end"] - groups[-1][0]["start"] < MIN_LEN:
+    if len(groups) > 1 and groups[-1][-1]["end"] - groups[-1][0]["start"] < min_len:
         tail = groups.pop()
         groups[-1].extend(tail)
 

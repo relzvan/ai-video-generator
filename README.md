@@ -10,7 +10,7 @@ pinned: false
 
 # AI Video Generator
 
-Upload an ElevenLabs voice-over (plus, optionally, a PDF with supporting numbers) and get back a
+The website UI is in English. Upload an ElevenLabs voice-over (plus, optionally, a PDF with supporting numbers) and get back a
 full motion-graphics vertical video (1080×1920 MP4): animated charts, counters and kinetic type
 driven by what the narration says.
 
@@ -25,6 +25,22 @@ driven by what the narration says.
    scenes, animated backdrop, audio-reactive glow and equalizer, optional word-highlighted captions.
    Templates: `modern`, `bold`, `minimal`. Preview every scene type with `npx remotion studio src/index.ts`.
 5. **Output**: H.264/AAC MP4, BT.709, 30 fps. `storage/jobs/<id>/plan.json` shows the plan for each video.
+
+## Revisions & versions
+Every render is a numbered version (`scenes_vN.json`, `video_vN.mp4`); any earlier version can be restored.
+- **Ask AI**: a written request ("make scene 3 a donut chart", "at 0:20 change the title…") is turned
+  into scene edits by the local LLM. Only the changed scenes come back from the model; the merge,
+  validation and the change list shown to the user are computed in code. Times are mapped to scenes.
+- **Edit scenes**: direct editing of type, text, numbers, chart data, icon, style and subtitles.
+Revisions re-render only (no transcription or planning), so they take about 2 minutes.
+
+## Styles from a reference video
+Upload a reference video on the Styles tab. `backend/app/services/style.py` measures colours
+(k-means), pacing (visual-change events, which catch graphics changing over one shot) and asks a
+local vision model (`qwen3-vl:4b`, one call on a 2×2 frame grid) about background, typography and
+elements. The result is a reusable style: renderer theme (colours, fonts, serif-italic accents,
+backdrop) + scene length + a hint for the scene planner. It imitates the look; it does not copy
+the reference's exact animations, footage or logos.
 
 ## Structure
 ```
