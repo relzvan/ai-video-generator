@@ -18,6 +18,7 @@ export type THProps = {
   /** Vertical position of the speaker's face, 0 = top, 1 = bottom. */
   faceY: number;
   showCaptions: boolean;
+  sfx?: boolean;
   scenes: THScene[];
   words: WordData[];
 };

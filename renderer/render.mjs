@@ -31,7 +31,7 @@ const newestMtime = (dir) => {
 
 const getServeUrl = async () => {
   const index = path.join(bundleDir, "index.html");
-  const fresh = fs.existsSync(index) && fs.statSync(index).mtimeMs >= newestMtime(path.join(here, "src"));
+  const fresh = fs.existsSync(index) && fs.statSync(index).mtimeMs >= Math.max(newestMtime(path.join(here, "src")), newestMtime(path.join(here, "public")));
   if (fresh) return bundleDir;
   say("STAGE bundling");
   return bundle({ entryPoint: path.join(here, "src", "index.ts"), outDir: bundleDir });

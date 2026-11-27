@@ -102,7 +102,7 @@ def _style_for(template: str) -> dict | None:
 # ---------- public API ----------
 
 def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name: str, captions: bool = True,
-               mode: str = "voiceover", cut_silences: bool = True) -> dict:
+               mode: str = "voiceover", cut_silences: bool = True, sfx: bool = True) -> dict:
     """mode: "voiceover" (audio → motion graphics) or "talking_head" (speaker footage + overlays).
     For talking-head jobs audio_name is the uploaded video's file name."""
     now = time.time()
@@ -111,6 +111,7 @@ def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name
         "title": title,
         "mode": mode,
         "cut_silences": cut_silences,
+        "sfx": sfx,
         "seconds_removed": None,
         "template": template,
         "captions": captions,
@@ -244,7 +245,7 @@ def _render_version(job_id: str, scenes: list[dict], template: str, captions: bo
     write_json({"scenes": scenes, "template": template, "captions": captions, "note": note}, d / f"scenes_v{number}.json")
     builder = build_th_props if job.get("mode") == "talking_head" else build_props
     props = builder(job_id, template, plan["beats"], scenes, words, job["duration_seconds"], job.get("language"),
-                    captions, styles.render_style(style) if style else None)
+                    captions, styles.render_style(style) if style else None, sfx=job.get("sfx", True))
     write_json(props, d / f"props_v{number}.json")
     out = d / f"video_v{number}.mp4"
     out.unlink(missing_ok=True)

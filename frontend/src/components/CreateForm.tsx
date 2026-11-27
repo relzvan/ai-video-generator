@@ -92,6 +92,7 @@ export default function CreateForm({
   const [template, setTemplate] = useState<string>("modern");
   const [captions, setCaptions] = useState(true);
   const [cutSilences, setCutSilences] = useState(true);
+  const [sfx, setSfx] = useState(true);
   const [upload, setUpload] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const audioUrl = useMemo(() => (audio ? URL.createObjectURL(audio) : null), [audio]);
@@ -127,6 +128,7 @@ export default function CreateForm({
     form.append("template", template);
     form.append("captions", String(captions));
     form.append("cut_silences", String(cutSilences));
+    form.append("sfx", String(sfx));
     if (pdf) form.append("pdf", pdf);
     form.append(mode === "talking_head" ? "video" : "audio", main);
     try {
@@ -286,6 +288,13 @@ export default function CreateForm({
           <span className="block text-xs text-muted">{mode === "talking_head" ? "Spoken words appear word by word over the speaker" : "Spoken words appear at the bottom"}</span>
         </span>
         <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} className="size-5 accent-[var(--accent)]" />
+      </label>
+      <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl border border-line px-4 py-3">
+        <span>
+          <span className="block text-sm font-medium">Sound effects</span>
+          <span className="block text-xs text-muted">Soft whoosh and pop sounds on transitions and pop-ups</span>
+        </span>
+        <input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} className="size-5 accent-[var(--accent)]" />
       </label>
       {mode === "talking_head" && (
         <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl border border-line px-4 py-3">

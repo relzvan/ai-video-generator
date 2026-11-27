@@ -49,9 +49,20 @@ export type Scene = {
   suffix: string;
   items: { label: string; value: number | null }[];
   icon: string;
+  motion?: Motion;
+  /** Extras that pop in on a spoken word (icon chip, word sticker, number badge). */
+  accents?: Accent[];
   /** Talking-head videos only. */
   layout?: Layout;
 };
+
+export type Motion = "rise" | "slide" | "zoom" | "reveal" | "blur";
+
+export type Accent = { kind: "icon" | "word" | "number"; word: string; text: string };
+
+export const MOTIONS: Motion[] = ["rise", "slide", "zoom", "reveal", "blur"];
+
+export const ACCENT_NAMES: Record<Accent["kind"], string> = { icon: "Icon chip", word: "Word sticker", number: "Number badge" };
 
 export type Layout = "speaker" | "speaker_icon" | "speaker_stat" | "split" | "cutaway";
 

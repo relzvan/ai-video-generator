@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import {
-  api, fmtTime, ICONS, LAYOUT_NAMES, mediaUrl, SCENE_TYPE_NAMES, SPLIT_TYPES, styleLabel,
-  type Job, type Layout, type Plan, type Proposal, type Scene, type SceneType, type Style,
+  ACCENT_NAMES, api, fmtTime, LAYOUT_NAMES, mediaUrl, MOTIONS, SCENE_TYPE_NAMES, SPLIT_TYPES, styleLabel,
+  type Accent, type Job, type Layout, type Motion, type Plan, type Proposal, type Scene, type SceneType, type Style,
 } from "@/lib/api";
 import { ProgressBar } from "./JobList";
 
@@ -154,6 +154,7 @@ function AskAi({ job, password, plannerAi, onApplied }: { job: Job; password: st
 function SceneEditor({ scene, index, beat, th, onChange }: { scene: Scene; index: number; beat: Plan["beats"][number]; th: boolean; onChange: (s: Scene) => void }) {
   const set = (patch: Partial<Scene>) => onChange({ ...scene, ...patch });
   const setItem = (i: number, patch: Partial<Scene["items"][number]>) => set({ items: scene.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) });
+  const setAccent = (i: number, patch: Partial<Accent>) => set({ accents: (scene.accents ?? []).map((a, j) => (j === i ? { ...a, ...patch } : a)) });
   const layout: Layout = scene.layout ?? "speaker";
   // Which graphic fields apply. Talking-head "speaker" and "cutaway" beats only use the captions.
   const shown: SceneType | null = !th
@@ -192,10 +193,8 @@ function SceneEditor({ scene, index, beat, th, onChange }: { scene: Scene; index
             </label>
           )}
           {shown === "icon" ? (
-            <label className="text-xs text-muted">Icon
-              <select value={scene.icon} onChange={(e) => set({ icon: e.target.value })} className={`${input} mt-1`}>
-                {ICONS.map((i) => <option key={i} value={i}>{i.replace("_", " ")}</option>)}
-              </select>
+            <label className="text-xs text-muted">Icon (describe it, e.g. “house”)
+              <input value={scene.icon} onChange={(e) => set({ icon: e.target.value })} placeholder="house" className={`${input} mt-1`} />
             </label>
           ) : (
             <label className="text-xs text-muted">{th ? "Highlighted word (captions)" : "Highlighted word"}
@@ -258,6 +257,33 @@ function SceneEditor({ scene, index, beat, th, onChange }: { scene: Scene; index
             )}
           </div>
         )}
+        {!th && (
+          <label className="block text-xs text-muted">Entrance
+            <select value={scene.motion ?? "rise"} onChange={(e) => set({ motion: e.target.value as Motion })} className={`${input} mt-1`}>
+              {MOTIONS.map((m) => <option key={m} value={m}>{m[0].toUpperCase() + m.slice(1)}</option>)}
+            </select>
+          </label>
+        )}
+        <div>
+          <p className="text-xs text-muted">Extras that pop in on a spoken word {th ? "(speaker shots)" : "(text, number and icon scenes)"}</p>
+          <div className="mt-1 space-y-2">
+            {(scene.accents ?? []).map((a, i) => (
+              <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
+                <select value={a.kind} onChange={(e) => setAccent(i, { kind: e.target.value as Accent["kind"] })} className={input} aria-label="Extra type">
+                  {(Object.keys(ACCENT_NAMES) as Accent["kind"][]).map((k) => <option key={k} value={k}>{ACCENT_NAMES[k]}</option>)}
+                </select>
+                <input value={a.text} onChange={(e) => setAccent(i, { text: e.target.value })} placeholder={a.kind === "icon" ? "icon, e.g. key" : a.kind === "number" ? "$400K" : "word"} className={input} aria-label="Extra content" />
+                <input value={a.word} onChange={(e) => setAccent(i, { word: e.target.value })} placeholder="on word…" className={input} aria-label="Spoken word that triggers it" />
+                <button type="button" onClick={() => set({ accents: (scene.accents ?? []).filter((_, j) => j !== i) })} className="rounded-lg px-2 text-muted hover:text-danger" aria-label="Remove extra">✕</button>
+              </div>
+            ))}
+            {(scene.accents ?? []).length < 2 && (
+              <button type="button" onClick={() => set({ accents: [...(scene.accents ?? []), { kind: "icon", text: "", word: "" }] })} className="text-xs text-accent hover:underline">
+                + Add extra
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </details>
   );

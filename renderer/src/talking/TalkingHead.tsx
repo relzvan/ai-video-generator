@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { AbsoluteFill, interpolate, OffthreadVideo, Sequence, useCurrentFrame } from "remotion";
-import { DrawIcon } from "../motion/icons";
+import { AccentRow, Sfx } from "../motion/Accents";
+import type { Accent } from "../motion/types";
 import { Backdrop } from "../motion/Backdrop";
 import { SceneSwitch } from "../motion/Scenes";
 import { CLAMP, decimalsOf, EASE, formatValue } from "../motion/util";
@@ -59,6 +60,14 @@ const Speaker: React.FC<{ scenes: THScene[]; videoSrc: string | null; faceY: num
   };
   // Very slow drift inside each beat keeps the shot alive.
   const drift = interpolate(frame - scene.startFrame, [0, scene.durationInFrames], [0, 0.025], CLAMP);
+  // Gentle zoom punch on each accent word (quick in, slow settle), like an editor's punch-in.
+  let punch = 0;
+  if (scene.layout.startsWith("speaker")) {
+    for (const a of accentsOf(scene)) {
+      const t = frame - (a.frame ?? scene.startFrame);
+      if (t >= 0) punch = Math.max(punch, t < 5 ? t / 5 : Math.exp(-(t - 5) / 14));
+    }
+  }
   return (
     <div style={{ position: "absolute", left: 0, width: W, top: cam.winTop, height: cam.winH, overflow: "hidden", opacity: cam.videoOpacity }}>
       <div
@@ -68,7 +77,7 @@ const Speaker: React.FC<{ scenes: THScene[]; videoSrc: string | null; faceY: num
           top: 0,
           width: W,
           height: H,
-          transform: `translateY(${cam.vidY}px) scale(${cam.scale + drift})`,
+          transform: `translateY(${cam.vidY}px) scale(${cam.scale + drift + punch * 0.045})`,
           transformOrigin: `50% ${faceY * 100}%`,
         }}
       >
@@ -95,9 +104,10 @@ const useEnterExit = (dur: number, enterDelay = 2) => {
 
 const StatCard: React.FC<{ scene: THScene; theme: Theme; locale: string }> = ({ scene, theme, locale }) => {
   const frame = useCurrentFrame();
-  const { p, enter } = useEnterExit(scene.durationInFrames);
+  const cue = Math.max(0, (scene.cueFrame ?? scene.startFrame) - scene.startFrame);
+  const { p, enter } = useEnterExit(scene.durationInFrames, cue);
   const value = scene.value ?? 0;
-  const count = interpolate(frame, [4, 34], [0, 1], { ...CLAMP, easing: EASE });
+  const count = interpolate(frame, [cue + 4, cue + 34], [0, 1], { ...CLAMP, easing: EASE });
   const unit = scene.suffix.trim();
   return (
     <div style={{ position: "absolute", top: 230, left: 0, right: 0, display: "flex", justifyContent: "center", opacity: p, transform: `translateY(${(1 - enter) * -30}px) scale(${0.94 + 0.06 * enter})` }}>
@@ -124,17 +134,13 @@ const lum = (hex: string) => {
 };
 const chipInk = (theme: Theme) => (lum(theme.accent) < 0.6 ? theme.accent : lum(theme.bg) < 0.6 ? theme.bg : "#14141a");
 
-const IconChip: React.FC<{ scene: THScene; theme: Theme; y: number }> = ({ scene, theme, y }) => {
-  const frame = useCurrentFrame();
-  const { p, enter } = useEnterExit(scene.durationInFrames, 4);
-  const draw = interpolate(frame, [8, 34], [0, 1], { ...CLAMP, easing: EASE });
-  return (
-    <div style={{ position: "absolute", top: y, left: 0, right: 0, display: "flex", flexDirection: "column", alignItems: "center", opacity: p, transform: `translateY(${(1 - enter) * 24}px) scale(${0.85 + 0.15 * enter})` }}>
-      <div style={{ width: 150, height: 150, borderRadius: 38, background: "rgba(255,255,255,0.97)", display: "grid", placeItems: "center", boxShadow: "0 20px 50px rgba(0,0,0,0.35)" }}>
-        <DrawIcon name={scene.icon} size={86} color={chipInk(theme)} progress={draw} strokeWidth={1.9} />
-      </div>
-    </div>
-  );
+/** Accents shown over the speaker; a speaker_icon beat always has at least its icon chip. */
+const accentsOf = (scene: THScene): Accent[] => {
+  const list = scene.accents ?? [];
+  if (scene.layout === "speaker_icon" && !list.some((a) => a.kind === "icon")) {
+    return [{ kind: "icon", word: "", text: scene.icon, frame: scene.cueFrame ?? scene.startFrame + 4 }, ...list];
+  }
+  return list;
 };
 
 const SplitPanel: React.FC<{ scene: THScene; theme: Theme; locale: string }> = ({ scene, theme, locale }) => {
@@ -195,7 +201,7 @@ const Cutaway: React.FC<{ scene: THScene; theme: Theme; words: THProps["words"];
 
 // ---------- composition ----------
 
-export const TalkingHead: React.FC<THProps> = ({ template, style, locale, videoSrc, faceY, showCaptions, scenes, words, durationInFrames }) => {
+export const TalkingHead: React.FC<THProps> = ({ template, style, locale, videoSrc, faceY, showCaptions, sfx = true, scenes, words, durationInFrames }) => {
   const theme = style ? themeFromStyle(style) : getTheme(template);
   const frame = useCurrentFrame();
   const idx = useSceneIndex(scenes);
@@ -226,11 +232,29 @@ export const TalkingHead: React.FC<THProps> = ({ template, style, locale, videoS
         if (scene.layout === "speaker_stat") {
           return <Sequence key={i} from={scene.startFrame} durationInFrames={scene.durationInFrames} name={name}><StatCard scene={scene} theme={theme} locale={locale} /></Sequence>;
         }
-        if (scene.layout === "speaker_icon") {
-          return <Sequence key={i} from={scene.startFrame} durationInFrames={scene.durationInFrames} name={name}><IconChip scene={scene} theme={theme} y={H * 0.67} /></Sequence>;
-        }
         return null;
       })}
+
+      {/* Icon chips, word stickers and number badges pop in on their words (speaker shots only). */}
+      {scenes.map((scene, i) => {
+        const list = scene.layout.startsWith("speaker") ? accentsOf(scene) : [];
+        return list.length ? <AccentRow key={`a${i}`} accents={list} theme={theme} top={H * 0.67} endFrame={scene.startFrame + scene.durationInFrames} /> : null;
+      })}
+
+      {sfx &&
+        scenes.map((scene, i) => {
+          const prev = scenes[i - 1];
+          const big = (l: string | undefined) => l === "split" || l === "cutaway";
+          const out: React.ReactNode[] = [];
+          if (i > 0 && (big(scene.layout) || big(prev?.layout)) && scene.layout !== prev?.layout) out.push(<Sfx key="w" at={scene.startFrame - 6} sound="whoosh" volume={0.2} />);
+          if (scene.layout === "speaker_stat") out.push(<Sfx key="c" at={scene.cueFrame ?? scene.startFrame} sound="swish" volume={0.28} />);
+          if (scene.layout.startsWith("speaker")) accentsOf(scene).forEach((a, j) => out.push(<Sfx key={`p${j}`} at={a.frame ?? scene.startFrame} sound="pop" volume={0.3} />));
+          if (scene.layout === "cutaway")
+            words
+              .filter((w) => w.startFrame >= scene.startFrame && w.startFrame < scene.startFrame + scene.durationInFrames)
+              .forEach((w, j) => out.push(<Sfx key={`t${j}`} at={w.startFrame} sound="tick" volume={0.12} />));
+          return <React.Fragment key={`s${i}`}>{out}</React.Fragment>;
+        })}
 
       {showCaptions && <KineticCaptions words={words} theme={theme} emphasisWords={emphasisWords} y={captionY} hidden={layout === "cutaway"} />}
 

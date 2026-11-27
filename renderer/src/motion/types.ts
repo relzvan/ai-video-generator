@@ -16,6 +16,11 @@ export type SceneType =
 
 export type Item = { label: string; value: number | null };
 
+export type Motion = "rise" | "slide" | "zoom" | "reveal" | "blur";
+
+/** Small extra that pops in when its trigger word is spoken (frame = global frame). */
+export type Accent = { kind: "icon" | "word" | "number"; word: string; text: string; frame?: number };
+
 export type MotionScene = {
   type: SceneType;
   startFrame: number;
@@ -28,6 +33,10 @@ export type MotionScene = {
   suffix: string;
   items: Item[];
   icon: string;
+  motion?: Motion;
+  accents?: Accent[];
+  /** Global frame when the main element should appear (e.g. on the spoken number). */
+  cueFrame?: number;
 };
 
 export type MotionProps = {
@@ -39,6 +48,8 @@ export type MotionProps = {
   locale: string;
   audioSrc: string | null;
   showCaptions: boolean;
+  /** Sound effects (whoosh on scene changes, pop on accents). */
+  sfx?: boolean;
   scenes: MotionScene[];
   words: WordData[];
 };

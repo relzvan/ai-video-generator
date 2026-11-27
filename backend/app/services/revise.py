@@ -11,9 +11,9 @@ import re
 
 from app.services.numbers import find_numbers
 from app.services.pdf_data import data_as_prompt, data_numbers_text
-from app.services.planner import ICONS, SCENE_TYPES, TH_LAYOUTS, _validate, call_ollama, language_name, ollama_available, validate_th
+from app.services.planner import ACCENT_RULES, ACCENTS_SCHEMA, ICON_HELP, MOTIONS, SCENE_TYPES, TH_LAYOUTS, _validate, call_ollama, language_name, ollama_available, validate_th
 
-FIELDS = ("layout", "type", "headline", "sub", "emphasis", "value", "prefix", "suffix", "items", "icon")
+FIELDS = ("layout", "type", "headline", "sub", "emphasis", "value", "prefix", "suffix", "items", "icon", "motion", "accents")
 TYPE_NAMES = {
     "hook": "Opening title", "kinetic": "Key phrase", "stat": "Big number", "bar_chart": "Bar chart",
     "line_chart": "Line chart", "donut": "Donut chart", "comparison": "Comparison", "list": "List",
@@ -48,7 +48,9 @@ CHANGE_SCHEMA = {
                     "prefix": {"type": "string"},
                     "suffix": {"type": "string"},
                     "items": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "value": {"type": "number"}}, "required": ["label"]}},
-                    "icon": {"type": "string", "enum": ICONS},
+                    "icon": {"type": "string"},
+                    "motion": {"type": "string", "enum": MOTIONS},
+                    "accents": ACCENTS_SCHEMA,
                 },
                 "required": ["scene"],
             },
@@ -68,6 +70,7 @@ Scene types: hook (opening title), kinetic (key phrase with one emphasis word), 
 bar_chart (items 2-6 {{label, value}}), line_chart (items 3-8 in time order), donut (value 0-100), comparison (exactly 2 items),
 list (2-4 items with label only), icon (icon + headline), quote (a sentence), outro (closing title).
 Icons: {icons}
+{accents}
 Looks (template): {templates}
 
 PDF DATA (may be used for numbers):
@@ -133,6 +136,11 @@ def describe_changes(old: list[dict], new: list[dict], old_look: dict, new_look:
             parts.append(f"number → {b.get('prefix', '')}{b['value']:g}{b.get('suffix', '')}")
         if a.get("items") != b.get("items") and b.get("items"):
             parts.append("data → " + ", ".join(f"{it['label']}" + (f" {it['value']:g}" if it.get("value") is not None else "") for it in b["items"]))
+        if a.get("accents") != b.get("accents"):
+            extras = b.get("accents") or []
+            parts.append("extras → " + (", ".join(f"{x['kind']} “{x['text']}” on “{x['word']}”" for x in extras) if extras else "none"))
+        if a.get("motion") != b.get("motion") and b.get("motion"):
+            parts.append(f"motion → {b['motion']}")
         if a.get("sub") != b.get("sub") and b.get("sub"):
             parts.append(f"subtitle → \"{b['sub']}\"")
         if a.get("icon") != b.get("icon") and (b["type"] == "icon" or b.get("layout") == "speaker_icon"):
@@ -171,7 +179,8 @@ def propose(instruction: str, beats: list[dict], scenes: list[dict], look: dict,
         raise RuntimeError("The local AI (Ollama) is not running, so written revisions are unavailable. Use the scene editor instead.")
     prompt = (TH_PROMPT_PART if mode == "talking_head" else "") + PROMPT.format(
         scenes="\n".join(_scene_line(i, b, s) for i, (b, s) in enumerate(zip(beats, scenes))),
-        icons=", ".join(ICONS),
+        icons=ICON_HELP,
+        accents=ACCENT_RULES.format(icon_help=ICON_HELP),
         templates=", ".join(templates),
         data=data_as_prompt(pdf_data),
         instruction=instruction.strip(),

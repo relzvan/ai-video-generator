@@ -11,6 +11,7 @@ import re
 import urllib.request
 
 from app.config import OLLAMA_MODEL, OLLAMA_URL
+from app.services import icons as iconset
 from app.services.numbers import find_numbers, is_supported
 from app.services.pdf_data import data_as_prompt, data_numbers_text
 
@@ -19,6 +20,37 @@ log = logging.getLogger("planner")
 SCENE_TYPES = ["hook", "kinetic", "stat", "bar_chart", "line_chart", "donut", "comparison", "list", "icon", "quote", "outro"]
 ICONS = ["trending_up", "trending_down", "money", "users", "globe", "clock", "target", "rocket", "lightbulb", "shield",
          "heart", "star", "check", "warning", "calendar", "building", "phone", "leaf", "cart", "gear", "chart", "bolt"]
+
+# Motion styles for a scene's entrance; the renderer has one animation per name.
+MOTIONS = ["rise", "slide", "zoom", "reveal", "blur"]
+ACCENT_KINDS = ["icon", "word", "number"]
+
+ICON_HELP = ("describe the pictogram in 1-3 English words, e.g. house, handshake, calendar, dollar sign, map pin, "
+             "message, key, chart, coffee, family (about 2,000 icons are available)")
+
+ACCENTS_SCHEMA = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "enum": ACCENT_KINDS},
+            "word": {"type": "string"},
+            "icon": {"type": "string"},
+            "text": {"type": "string"},
+        },
+        "required": ["kind", "word"],
+    },
+}
+
+MOTION_RULE = """"motion" = how the scene enters: rise, slide, zoom, reveal or blur. Vary it."""
+
+ACCENT_RULES = """Accents (optional, max 2 per scene, use them on about half of the scenes): small animated extras that pop in
+exactly when a specific word is spoken. "word" = the exact spoken word from that beat that triggers it.
+- kind "icon": a small icon chip; "icon" = {icon_help}.
+- kind "word": the spoken word pops up as a big sticker; "text" = that word or a 1-2 word version.
+- kind "number": a number badge; "text" = a number spoken in that beat (e.g. "$400K", "72%").
+"motion" = how the scene enters: rise, slide, zoom, reveal or blur. Vary it.
+"""
 
 SCHEMA = {
     "type": "object",
@@ -44,7 +76,8 @@ SCHEMA = {
                             "required": ["label"],
                         },
                     },
-                    "icon": {"type": "string", "enum": ICONS},
+                    "icon": {"type": "string"},
+                    "motion": {"type": "string", "enum": MOTIONS},
                 },
                 "required": ["beat", "type", "headline"],
             },
@@ -66,7 +99,7 @@ Scene types:
 - donut: a share/percentage 0-100. value, headline.
 - comparison: two values side by side (before/after, A vs B). items = exactly 2 [{{label, value}}], headline, suffix.
 - list: 2-4 short points. items [{{label}}] (max 5 words each), headline.
-- icon: a concept with a pictogram. icon (from the list), headline (max 6 words).
+- icon: a concept with a pictogram. icon = {icons}, headline (max 6 words).
 - quote: a striking sentence. headline = the sentence (max 14 words).
 - outro: closing message. headline (max 6 words), sub.
 
@@ -77,7 +110,8 @@ Rules:
 - Prefer data scenes (stat, bar_chart, line_chart, donut, comparison) whenever the beat mentions numbers or the PDF has matching data for what is being said. Use real numbers only; never invent numbers.
 - Vary the scene types; do not use the same type more than twice in a row.
 - Write all text in {language}. Keep text short and punchy, no full sentences except quote.
-- Icons available: {icons}
+
+{accents}
 
 PDF DATA:
 {data}
@@ -151,11 +185,68 @@ def _keywords(text: str, n: int = 4) -> str:
 
 
 def _icon_for(text: str) -> str:
+    """Lucide icon for a sentence (keyword table first, then the icon index); DEFAULT when nothing fits."""
     low = text.lower()
     for pattern, icon in KEYWORD_ICONS:
         if re.search(rf"\b({pattern})\b", low):
-            return icon
-    return "lightbulb"
+            return iconset.LEGACY[icon]
+    return iconset.resolve(None, text)
+
+
+def _norm_word(w: str) -> str:
+    return re.sub(r"[^\w]", "", (w or "").lower())
+
+
+def _find_word(beat_text: str, wanted: str) -> str | None:
+    """The spoken word in the beat matching `wanted` (exact, then prefix), as written in the beat."""
+    target = _norm_word(wanted.split()[0] if wanted.split() else "")
+    if not target:
+        return None
+    words = beat_text.split()
+    for w in words:
+        if _norm_word(w) == target:
+            return w
+    for w in words:
+        nw = _norm_word(w)
+        if len(target) >= 4 and (nw.startswith(target[:5]) or target.startswith(nw[:5])) and len(nw) >= 4:
+            return w
+    return None
+
+
+def _best_word(beat_text: str) -> str | None:
+    """Longest meaningful word of the beat (accent trigger when nothing better is known)."""
+    cands = [w for w in beat_text.split() if len(_norm_word(w)) >= 5 and _norm_word(w) not in STOPWORDS]
+    return max(cands, key=lambda w: len(_norm_word(w))) if cands else None
+
+
+def _accents(raw: dict, beat: dict) -> list[dict]:
+    """Validated accents: the trigger word must be spoken in this beat; numbers must be spoken too."""
+    out = []
+    here = find_numbers(beat["text"])
+    for a in (raw.get("accents") or [])[:2]:
+        if not isinstance(a, dict) or a.get("kind") not in ACCENT_KINDS:
+            continue
+        word = _find_word(beat["text"], str(a.get("word") or ""))
+        text = str(a.get("text") or "").strip()
+        if a["kind"] == "number":
+            nums = find_numbers(text)
+            if not nums or not any(is_supported(v, here) for v in nums):
+                continue
+            word = word or next((w for w in beat["text"].split() if re.search(r"\d", w)), None)
+            text = _short(text, 2)
+        elif a["kind"] == "word":
+            text = _short(text or (word or ""), 2)
+            if not text:
+                continue
+        else:
+            icon = iconset.resolve(a.get("icon") or text or word, word or "")
+            if icon == iconset.DEFAULT:
+                continue
+            text = icon
+        if not word:
+            continue
+        out.append({"kind": a["kind"], "word": word.strip(".,!?;:\"'()"), "text": text})
+    return out
 
 
 def _is_year(v: float, unit: str = "") -> bool:
@@ -246,7 +337,9 @@ def _validate(raw: dict, beat: dict, known: list[float], i: int, n: int, other_b
         "prefix": (raw.get("prefix") or "")[:6],
         "suffix": (raw.get("suffix") or "")[:12],
         "items": [],
-        "icon": raw.get("icon") if raw.get("icon") in ICONS else _icon_for(beat["text"] + " " + headline),
+        "icon": iconset.resolve(raw.get("icon"), beat["text"] + " " + headline) if raw.get("icon") else _icon_for(beat["text"] + " " + headline),
+        "motion": raw.get("motion") if raw.get("motion") in MOTIONS else MOTIONS[(i * 2 + 1) % len(MOTIONS)],
+        "accents": _accents(raw, beat),
     }
     items = [it for it in (raw.get("items") or []) if isinstance(it, dict) and str(it.get("label", "")).strip()]
     numeric = [{"label": _short(str(it["label"]), 4), "value": float(it["value"])}
@@ -327,7 +420,8 @@ def plan_scenes(beats: list[dict], pdf_data: dict | None, language: str | None, 
     if ollama_available():
         prompt = PROMPT.format(
             language=lang,
-            icons=", ".join(ICONS),
+            icons=ICON_HELP,
+            accents=MOTION_RULE,
             data=data_as_prompt(pdf_data),
             beats="\n".join(f"{i + 1}. ({b['end'] - b['start']:.1f}s) {b['text'] or '(music)'}" for i, b in enumerate(beats)),
         )
@@ -348,7 +442,36 @@ def plan_scenes(beats: list[dict], pdf_data: dict | None, language: str | None, 
         raw = raw_scenes.get(i) or _rule_scene(i, n, beat)
         others = find_numbers(" ".join(b["text"] for j, b in enumerate(beats) if j != i))
         scenes.append(_validate(dict(raw), beat, known, i, n, others))
-    return scenes, planner
+    return _auto_accents(scenes, beats, lambda s: s["type"] in ("hook", "kinetic", "quote", "outro", "stat", "donut")), planner
+
+
+def _icon_accent(beat_text: str) -> dict | None:
+    """Icon chip on the first word of the beat that has an unambiguous icon."""
+    for w in beat_text.split():
+        nw = _norm_word(w)
+        if len(nw) < 3 or nw in STOPWORDS:
+            continue
+        icon = iconset.strict(nw)
+        if icon:
+            return {"kind": "icon", "word": w.strip(".,!?;:\"'()"), "text": icon}
+    return None
+
+
+def _auto_accents(scenes: list[dict], beats: list[dict], eligible, gap: int = 1) -> list[dict]:
+    """Places icon chips on spoken concept words (code, not the model: faster and never a wrong icon),
+    spread through the whole video: at least `gap` scenes without extras between two scenes with them."""
+    last = -gap - 1
+    for i, (s, b) in enumerate(zip(scenes, beats)):
+        if s.get("accents"):
+            last = i
+            continue
+        if not eligible(s) or i - last <= gap:
+            continue
+        acc = _icon_accent(b["text"])
+        if acc:
+            s["accents"] = [acc]
+            last = i
+    return scenes
 
 
 # ======================================================================================
@@ -376,7 +499,8 @@ TH_SCHEMA = {
                     "prefix": {"type": "string"},
                     "suffix": {"type": "string"},
                     "items": SCHEMA["properties"]["scenes"]["items"]["properties"]["items"],
-                    "icon": {"type": "string", "enum": ICONS},
+                    "icon": {"type": "string"},
+                    "motion": {"type": "string", "enum": MOTIONS},
                 },
                 "required": ["beat", "layout"],
             },
@@ -398,7 +522,7 @@ Rules:
 - Never invent numbers: only use numbers spoken in that beat or found in the PDF DATA.
 - Vary layouts; never use split or cutaway two beats in a row.
 - Write texts in {language}; keep them very short.
-- Icons available: {icons}
+{accents}
 
 PDF DATA:
 {data}
@@ -418,7 +542,7 @@ def _rule_th(i: int, n: int, beat: dict) -> dict:
     if text.strip().endswith("?") and beat["end"] - beat["start"] < 4.0:
         return {"layout": "cutaway"}
     icon = _icon_for(text)
-    if icon != "lightbulb" and i % 2 == 0:
+    if icon != iconset.DEFAULT and i % 2 == 0:
         return {"layout": "speaker_icon", "icon": icon, "headline": _keywords(text, 2)}
     return {"layout": "speaker"}
 
@@ -462,6 +586,16 @@ def validate_th(raw: dict, beat: dict, known: list[float], i: int, n: int, other
         if layout == "speaker_stat" and scene["value"] is None:
             layout = "speaker"
     scene["layout"] = layout
+    if layout == "speaker_icon" and not any(a["kind"] == "icon" for a in scene["accents"]):
+        # The chip pops on the word it illustrates. If no spoken word matches the AI's icon, use the
+        # beat's own clear icon word instead (so "referrals" never gets a chip on "established").
+        word = _find_word(beat["text"], str(raw.get("icon") or "")) or next(
+            (w for w in beat["text"].split() if iconset.strict(_norm_word(w)) == scene["icon"]), None)
+        if not word:
+            acc = _icon_accent(beat["text"])
+            if acc:
+                word, scene["icon"] = acc["word"], acc["text"]
+        scene["accents"].insert(0, {"kind": "icon", "word": (word or "").strip(".,!?;:\"'()"), "text": scene["icon"]})
     if layout in ("speaker_icon", "speaker_stat"):
         scene["headline"] = _short(scene["headline"], 4)
     if strict and layout in ("split", "speaker_stat") and scene["type"] == "stat":
@@ -500,7 +634,7 @@ def _enrich_th(scenes: list[dict], beats: list[dict]) -> list[dict]:
             break
         s, b = scenes[i], beats[i]
         icon = _icon_for(b["text"])
-        if s["layout"] == "speaker" and icon != "lightbulb" and scenes[i - 1]["layout"] == "speaker":
+        if s["layout"] == "speaker" and icon != iconset.DEFAULT and scenes[i - 1]["layout"] == "speaker":
             s.update(layout="speaker_icon", type="icon", icon=icon)
             have += 1
     return scenes
@@ -538,7 +672,8 @@ def plan_talking_head(beats: list[dict], pdf_data: dict | None, language: str | 
         prompt = TH_PROMPT.format(
             max_cutaways=max(1, n // 8),
             language=language_name(language),
-            icons=", ".join(ICONS),
+            icons=ICON_HELP,
+            accents=MOTION_RULE,
             data=data_as_prompt(pdf_data),
             beats="\n".join(f"{i + 1}. ({b['end'] - b['start']:.1f}s) {b['text'] or '(silence)'}" for i, b in enumerate(beats)),
         )
@@ -558,4 +693,5 @@ def plan_talking_head(beats: list[dict], pdf_data: dict | None, language: str | 
         raw = raw_scenes.get(i) or _rule_th(i, n, beat)
         others = find_numbers(" ".join(b["text"] for j, b in enumerate(beats) if j != i))
         scenes.append(validate_th(dict(raw), beat, known, i, n, others))
-    return _balance_th(_enrich_th(scenes, beats)), planner
+    scenes = _balance_th(_enrich_th(scenes, beats))
+    return _auto_accents(scenes, beats, lambda s: s["layout"] == "speaker", gap=2), planner

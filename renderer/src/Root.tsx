@@ -20,15 +20,15 @@ const base: Omit<MotionScene, "type" | "startFrame" | "durationInFrames"> = {
 
 // One sample of every scene type, 4 s each, for previews and visual tests.
 const samples: Partial<MotionScene>[] = [
-  { type: "hook", headline: "Bisnis Digital Tumbuh Pesat", sub: "Data penjualan 2021–2025", emphasis: "Pesat" },
+  { type: "hook", headline: "Bisnis Digital Tumbuh Pesat", sub: "Data penjualan 2021–2025", emphasis: "Pesat", motion: "blur", accents: [{ kind: "icon", word: "", text: "store", frame: 24 }, { kind: "word", word: "", text: "Pesat", frame: 44 }] },
   { type: "stat", headline: "Kenaikan penjualan tahun ini", value: 35, suffix: "%" },
   { type: "bar_chart", headline: "Pendapatan per kanal", suffix: " M", items: [{ label: "Toko", value: 1.2 }, { label: "Web", value: 2.8 }, { label: "App", value: 4.1 }, { label: "Mitra", value: 1.9 }] },
   { type: "line_chart", headline: "Pengguna aktif per tahun", suffix: " jt", items: [{ label: "2021", value: 1.1 }, { label: "2022", value: 1.8 }, { label: "2023", value: 2.4 }, { label: "2024", value: 3.9 }, { label: "2025", value: 5.2 }] },
   { type: "donut", headline: "Transaksi lewat ponsel", value: 72 },
   { type: "comparison", headline: "Biaya sebelum vs sesudah", prefix: "Rp", suffix: " jt", items: [{ label: "2024", value: 120 }, { label: "2025", value: 84 }] },
   { type: "list", headline: "Tiga kunci sukses", items: [{ label: "Fokus ke pelanggan", value: null }, { label: "Otomasi proses", value: null }, { label: "Data jadi keputusan", value: null }] },
-  { type: "icon", headline: "Keamanan data jadi prioritas", icon: "shield", emphasis: "prioritas" },
-  { type: "kinetic", headline: "Kecepatan adalah segalanya", emphasis: "segalanya" },
+  { type: "icon", headline: "Keamanan data jadi prioritas", icon: "lock-keyhole", emphasis: "prioritas", motion: "zoom" },
+  { type: "kinetic", headline: "Kecepatan adalah segalanya", emphasis: "segalanya", motion: "slide", accents: [{ kind: "number", word: "", text: "3x", frame: 8 * 120 + 30 }, { kind: "icon", word: "", text: "rocket", frame: 8 * 120 + 50 }] },
   { type: "quote", headline: "Data tanpa cerita hanyalah angka. Cerita tanpa data hanyalah opini." },
   { type: "outro", headline: "Mulai Sekarang Juga", sub: "Ikuti untuk insight berikutnya" },
 ];

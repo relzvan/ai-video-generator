@@ -1,4 +1,5 @@
 import React from "react";
+import { icons as lucideIcons } from "lucide";
 
 /** Line icons on a 24×24 grid (stroke only), drawn on with pathLength animation. */
 export const ICON_PATHS: Record<string, string[]> = {
@@ -29,26 +30,36 @@ export const ICON_PATHS: Record<string, string[]> = {
 type Props = { name: string; size: number; color: string; progress: number; strokeWidth?: number; glow?: string };
 
 /** Icon whose strokes draw themselves as progress goes 0→1. */
+/** "badge-dollar-sign" → "BadgeDollarSign" (Lucide's export names). */
+const pascal = (kebab: string) => kebab.split("-").map((p) => (p ? p[0].toUpperCase() + p.slice(1) : "")).join("");
+
+type Node = [string, Record<string, string | number>];
+
+/** Shapes of an icon: a Lucide icon (≈2,000, chosen by the planner) or one of the original hand-drawn ones. */
+const iconNodes = (name: string): Node[] => {
+  const lucide = (lucideIcons as Record<string, unknown>)[pascal(name)] as Node[] | undefined;
+  if (Array.isArray(lucide)) return lucide;
+  return (ICON_PATHS[name] ?? ICON_PATHS.lightbulb).map((d) => ["path", { d }] as Node);
+};
+
 export const DrawIcon: React.FC<Props> = ({ name, size, color, progress, strokeWidth = 1.6, glow }) => {
-  const paths = ICON_PATHS[name] ?? ICON_PATHS.lightbulb;
+  const nodes = iconNodes(name);
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} style={{ overflow: "visible", filter: glow ? `drop-shadow(0 0 18px ${glow})` : undefined }}>
-      {paths.map((d, i) => {
-        const p = Math.max(0, Math.min(1, progress * paths.length - i * 0.6));
-        return (
-          <path
-            key={i}
-            d={d}
-            pathLength={1}
-            fill="none"
-            stroke={color}
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray={1}
-            strokeDashoffset={1 - p}
-          />
-        );
+      {nodes.map(([tag, attrs], i) => {
+        const p = Math.max(0, Math.min(1, progress * nodes.length - i * 0.6));
+        return React.createElement(tag, {
+          ...attrs,
+          key: i,
+          pathLength: 1,
+          fill: "none",
+          stroke: color,
+          strokeWidth,
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
+          strokeDasharray: 1,
+          strokeDashoffset: 1 - p,
+        });
       })}
     </svg>
   );

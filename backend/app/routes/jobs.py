@@ -68,6 +68,7 @@ async def create_job(
     template: str = Form("modern"),
     captions: bool = Form(True),
     cut_silences: bool = Form(True),
+    sfx: bool = Form(True),
 ):
     """mode=voiceover needs `audio`; mode=talking_head needs `video` (the raw footage)."""
     if mode not in ("voiceover", "talking_head"):
@@ -101,7 +102,7 @@ async def create_job(
         shutil.rmtree(d, ignore_errors=True)
         raise
     name = title.strip()[:120] or Path(main.filename).stem
-    return jobs.create_job(job_id, name, template, pdf.filename if pdf else "", main.filename, captions, mode, cut_silences)
+    return jobs.create_job(job_id, name, template, pdf.filename if pdf else "", main.filename, captions, mode, cut_silences, sfx)
 
 
 @router.get("/jobs/{job_id}")

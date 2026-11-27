@@ -11,7 +11,7 @@ import { CLAMP, EASE, decimalsOf, fitFont, formatValue, riseStyle, useReveal } f
  * and then holds still so the viewer can read it.
  */
 
-type SceneProps = { scene: MotionScene; theme: Theme; locale: string; dur: number };
+type SceneProps = { scene: MotionScene; theme: Theme; locale: string; dur: number; cue?: number };
 
 const W = 920; // content width
 
@@ -140,11 +140,11 @@ const Kinetic: React.FC<SceneProps> = ({ scene, theme }) => (
   </div>
 );
 
-const Stat: React.FC<SceneProps> = ({ scene, theme, locale, dur }) => {
+const Stat: React.FC<SceneProps> = ({ scene, theme, locale, dur, cue = 0 }) => {
   const value = scene.value ?? 0;
   const pct = scene.suffix.includes("%") && value >= 0 && value <= 100 ? value / 100 : 1;
-  const len = Math.min(42, dur * 0.55);
-  const draw = useReveal(4, len);
+  const len = Math.min(42, Math.max(16, (dur - cue) * 0.55));
+  const draw = useReveal(4 + cue, len);
   const fade = useReveal(0, 16);
   const size = 600;
   const r = 270;
@@ -161,7 +161,7 @@ const Stat: React.FC<SceneProps> = ({ scene, theme, locale, dur }) => {
             pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw * pct} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
         </svg>
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <Counter value={value} prefix={scene.prefix} suffix={scene.suffix} locale={locale} start={4} length={len}
+          <Counter value={value} prefix={scene.prefix} suffix={scene.suffix} locale={locale} start={4 + cue} length={len}
             size={numberSize}
             color={theme.text} font={theme.titleFont} muted={theme.muted} />
         </div>
@@ -303,10 +303,10 @@ const LineChart: React.FC<SceneProps> = ({ scene, theme, locale, dur }) => {
   );
 };
 
-const Donut: React.FC<SceneProps> = ({ scene, theme, locale, dur }) => {
+const Donut: React.FC<SceneProps> = ({ scene, theme, locale, dur, cue = 0 }) => {
   const value = Math.max(0, Math.min(100, scene.value ?? 0));
-  const len = Math.min(46, dur * 0.55);
-  const draw = useReveal(4, len);
+  const len = Math.min(46, Math.max(16, (dur - cue) * 0.55));
+  const draw = useReveal(4 + cue, len);
   const fade = useReveal(0, 16);
   const size = 580;
   const r = 230;
@@ -319,7 +319,7 @@ const Donut: React.FC<SceneProps> = ({ scene, theme, locale, dur }) => {
             strokeDashoffset={1 - (value / 100) * draw} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
         </svg>
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <Counter value={value} prefix="" suffix="%" locale={locale} start={4} length={len} size={140} color={theme.text} font={theme.titleFont} muted={theme.muted} />
+          <Counter value={value} prefix="" suffix="%" locale={locale} start={4 + cue} length={len} size={140} color={theme.text} font={theme.titleFont} muted={theme.muted} />
         </div>
       </div>
       <div style={{ marginTop: 52, width: W }}>
@@ -329,8 +329,8 @@ const Donut: React.FC<SceneProps> = ({ scene, theme, locale, dur }) => {
   );
 };
 
-const CompareColumn: React.FC<{ it: { label: string; value: number }; i: number; max: number; scene: MotionScene; theme: Theme; locale: string }> = ({ it, i, max, scene, theme, locale }) => {
-  const g = useReveal(10 + i * 6, 34);
+const CompareColumn: React.FC<{ it: { label: string; value: number }; i: number; max: number; scene: MotionScene; theme: Theme; locale: string; cue: number }> = ({ it, i, max, scene, theme, locale, cue }) => {
+  const g = useReveal(10 + cue + i * 6, 34);
   const fade = useReveal(i * 4, 16);
   const win = it.value === max;
   return (
@@ -346,7 +346,7 @@ const CompareColumn: React.FC<{ it: { label: string; value: number }; i: number;
   );
 };
 
-const Comparison: React.FC<SceneProps> = ({ scene, theme, locale }) => {
+const Comparison: React.FC<SceneProps> = ({ scene, theme, locale, cue = 0 }) => {
   const [a, b] = scene.items as { label: string; value: number }[];
   const max = Math.max(a.value, b.value, 1);
   const change = a.value ? ((b.value - a.value) / Math.abs(a.value)) * 100 : null;
@@ -355,8 +355,8 @@ const Comparison: React.FC<SceneProps> = ({ scene, theme, locale }) => {
     <div style={{ width: W }}>
       <Title text={scene.headline} theme={theme} />
       <div style={{ display: "flex", gap: 80 }}>
-        <CompareColumn it={a} i={0} max={max} scene={scene} theme={theme} locale={locale} />
-        <CompareColumn it={b} i={1} max={max} scene={scene} theme={theme} locale={locale} />
+        <CompareColumn it={a} i={0} max={max} scene={scene} theme={theme} locale={locale} cue={cue} />
+        <CompareColumn it={b} i={1} max={max} scene={scene} theme={theme} locale={locale} cue={cue} />
       </div>
       {change !== null && isFinite(change) && (
         <div style={{ marginTop: 40, textAlign: "center", fontSize: 40, fontWeight: 700, color: change >= 0 ? "#34D399" : "#F87171", ...riseStyle(tail, 14) }}>
@@ -387,9 +387,9 @@ const List: React.FC<SceneProps> = ({ scene, theme, dur }) => {
   );
 };
 
-const IconScene: React.FC<SceneProps> = ({ scene, theme }) => {
+const IconScene: React.FC<SceneProps> = ({ scene, theme, cue = 0 }) => {
   const fade = useReveal(0, 18);
-  const draw = useReveal(6, 36);
+  const draw = useReveal(6 + cue, 36);
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
       <div style={{ width: 340, height: 340, borderRadius: "50%", background: theme.card, border: `2px solid ${theme.cardBorder}`, display: "flex", alignItems: "center", justifyContent: "center", ...riseStyle(fade, 20) }}>
