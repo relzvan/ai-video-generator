@@ -4,6 +4,7 @@
 import { bundle } from "@remotion/bundler";
 import { ensureBrowser, renderMedia, selectComposition } from "@remotion/renderer";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,17 +37,38 @@ const getServeUrl = async () => {
   return bundle({ entryPoint: path.join(here, "src", "index.ts"), outDir: bundleDir });
 };
 
+/**
+ * Windows cannot start a program whose path is longer than 260 characters. When the project sits in a
+ * deep folder, the downloaded headless Chrome ends up past that limit, so copy it once to a short folder.
+ */
+const shortChrome = () => {
+  if (process.platform !== "win32") return null;
+  const base = path.join(here, "node_modules", ".remotion", "chrome-headless-shell");
+  if (!fs.existsSync(base)) return null;
+  const rel = fs.readdirSync(base, { recursive: true }).find((f) => path.basename(String(f)).toLowerCase() === "chrome-headless-shell.exe");
+  if (!rel) return null;
+  const exe = path.join(base, String(rel));
+  if (exe.length < 230) return null;
+  const version = String(rel).split(path.sep)[0];
+  const target = path.join(process.env.LOCALAPPDATA || os.tmpdir(), "aivg-chrome", version);
+  const targetExe = path.join(target, "chrome-headless-shell.exe");
+  if (!fs.existsSync(targetExe)) fs.cpSync(path.dirname(exe), target, { recursive: true });
+  return targetExe;
+};
+
 try {
   const serveUrl = await getServeUrl();
   say("STAGE browser");
   await ensureBrowser();
-  const composition = await selectComposition({ serveUrl, id: "MotionVideo", inputProps });
+  const browserExecutable = shortChrome();
+  const composition = await selectComposition({ serveUrl, id: "MotionVideo", inputProps, browserExecutable });
   say("STAGE rendering");
   let last = -1;
   await renderMedia({
     composition,
     serveUrl,
     inputProps,
+    browserExecutable,
     codec: "h264",
     audioCodec: "aac",
     pixelFormat: "yuv420p",

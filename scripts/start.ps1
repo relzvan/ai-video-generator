@@ -28,6 +28,7 @@ if (-not (Test-Path (Join-Path $root 'frontend\out\index.html'))) {
 Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -match 'uvicorn app\.main:app' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Milliseconds 500
 if ($Online) { Get-Process cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 
 # 0. Local AI (Ollama) that plans the scenes. Without it, a simpler rule-based planner is used.
@@ -42,10 +43,21 @@ if (-not $ollamaUp -and (Get-Command ollama -ErrorAction SilentlyContinue)) {
 }
 if ($ollamaUp) { Say '  [ok] Local AI (Ollama) is running' Green } else { Say '  [!] Local AI is not running: scenes will be planned with simple rules' Yellow }
 
+# Runs a program hidden with its output going straight into log files. (Start-Process -Redirect* pipes
+# the output through this script; once this window closed, the program would freeze on its next log line.)
+function Start-Logged($exe, $arguments, $workdir, $outLog, $errLog) {
+    $cmdline = "`"`"$exe`" $arguments 1>`"$outLog`" 2>`"$errLog`"`""
+    Start-Process -FilePath 'cmd.exe' -ArgumentList '/s', '/c', $cmdline -WorkingDirectory $workdir -WindowStyle Hidden | Out-Null
+}
+
+function Stop-Server {
+    Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match 'uvicorn app\.main:app' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
 # 1. Server (API + website + video rendering).
-$server = Start-Process -FilePath $python -ArgumentList '-m', 'uvicorn', 'app.main:app', '--port', "$port" `
-    -WorkingDirectory (Join-Path $root 'backend') -WindowStyle Hidden -PassThru `
-    -RedirectStandardOutput (Join-Path $logs 'server.out.log') -RedirectStandardError (Join-Path $logs 'server.log')
+Start-Logged $python "-m uvicorn app.main:app --port $port" (Join-Path $root 'backend') (Join-Path $logs 'server.out.log') (Join-Path $logs 'server.log')
 $ok = $false
 for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Milliseconds 500
@@ -54,18 +66,17 @@ for ($i = 0; $i -lt 60; $i++) {
 if (-not $ok) { Say '  The server did not start. See storage\logs\server.log' Red; exit 1 }
 Say '  [ok] Server is running' Green
 $url = "http://localhost:$port"
-$tunnel = $null
 
 # 2. Optional free public link.
 if ($Online) {
-    if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
+    $cf = Get-Command cloudflared -ErrorAction SilentlyContinue
+    if (-not $cf) {
         Say '  Cloudflare Tunnel is not installed. Run setup again and answer "y" to the Cloudflare question.' Red
-        Stop-Process -Id $server.Id -Force; exit 1
+        Stop-Server; exit 1
     }
     $tunnelLog = Join-Path $logs 'tunnel.log'
     Remove-Item $tunnelLog -ErrorAction SilentlyContinue
-    $tunnel = Start-Process -FilePath 'cloudflared' -ArgumentList 'tunnel', '--no-autoupdate', '--url', "http://localhost:$port" `
-        -WindowStyle Hidden -PassThru -RedirectStandardError $tunnelLog -RedirectStandardOutput (Join-Path $logs 'tunnel.out.log')
+    Start-Logged $cf.Source "tunnel --no-autoupdate --url http://localhost:$port" $root (Join-Path $logs 'tunnel.out.log') $tunnelLog
     $public = $null
     for ($i = 0; $i -lt 90 -and -not $public; $i++) {
         Start-Sleep -Seconds 1
@@ -74,7 +85,7 @@ if ($Online) {
             if ($m) { $public = $m.Matches[0].Value }
         }
     }
-    if (-not $public) { Say '  The online link could not be created. Check the internet connection and try again.' Red; Stop-Process -Id $server.Id -Force; exit 1 }
+    if (-not $public) { Say '  The online link could not be created. Check the internet connection and try again.' Red; Stop-Server; exit 1 }
     # Wait until the new link exists in DNS. Ask Cloudflare's resolver directly: asking Windows too
     # early makes it cache "not found" and the link would not open on this computer for a while.
     $hostName = ([Uri]$public).Host
@@ -108,10 +119,7 @@ if ($Test) { "$url"; exit 0 }
 Start-Process $url
 Say '  Keep this window open while the website is in use.' White
 Read-Host '  Press Enter to STOP the website'
-if ($tunnel) { Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue }
-Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
-Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -match 'uvicorn app\.main:app' } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+if ($Online) { Get-Process cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+Stop-Server
 Remove-Item (Join-Path $root 'LINK-WEBSITE.txt') -ErrorAction SilentlyContinue
 Say '  Website stopped.' Green
