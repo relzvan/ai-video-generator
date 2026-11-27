@@ -15,6 +15,9 @@ renderer/out/
 storage/*
 !storage/.gitkeep
 
+# Current public link (changes on every start)
+LINK-WEBSITE.txt
+
 # OS / editor
 .DS_Store
 Thumbs.db

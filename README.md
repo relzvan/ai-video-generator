@@ -60,7 +60,13 @@ Open http://localhost:8000. For frontend development with hot reload, also run `
 | `MAX_PAGES` | `30` | PDF pages used |
 | `REMOTION_CONCURRENCY` | auto | Parallel frames while rendering |
 
-## Deploy
-See [docs/deploy-huggingface.md](docs/deploy-huggingface.md).
+## Online for free (from this computer)
+Double-click **`Jalankan Website.bat`**. It starts the server and a free Cloudflare quick tunnel,
+then shows the public `https://….trycloudflare.com` link and the password (from `backend/.env`).
+The site is online while that window stays open; the link changes on every start.
+
+## Deploy to a server
+The `Dockerfile` targets Hugging Face Spaces, but Docker Spaces now need a paid HF plan
+(see [docs/deploy-huggingface.md](docs/deploy-huggingface.md)). It also works on any Docker host.
 
 Remotion is free for individuals and companies of up to 3 people; larger companies need a Remotion company license.

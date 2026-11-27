@@ -1,4 +1,8 @@
-# Cara meng-online-kan di Hugging Face Spaces (gratis)
+# Cara meng-online-kan di Hugging Face Spaces
+
+> **Perhatian (27 Nov 2026):** Space Docker di Hugging Face sekarang **wajib paket berbayar (PRO)**.
+> Yang masih gratis hanya Static Space. Untuk versi gratis, pakai `Jalankan Website.bat` (website online dari komputermu).
+> Panduan di bawah hanya berlaku kalau kamu berlangganan PRO.
 
 Website, server, Whisper dan Remotion semuanya berjalan dalam **satu Space** gratis.
 Kamu cukup punya akun Hugging Face. Tidak perlu kartu kredit.
