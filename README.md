@@ -47,17 +47,23 @@ the reference's exact animations, footage or logos.
 ai-video-generator/
 ├── frontend/        Next.js website (static export → frontend/out), Indonesian UI
 ├── backend/         FastAPI: /api (jobs), /media (job files), serves the website
-│   └── app/services/  pdf.py, media.py, transcribe.py, align.py, render.py, jobs.py
-├── renderer/        Remotion project (src/) + render.mjs called by the backend
-├── storage/         jobs and models at runtime (not in Git)
-├── Dockerfile       single container for Hugging Face Spaces
-└── docs/            deploy guide (Indonesian), Base44 prompt
+│   └── app/services/  planner, revise, style, beats, numbers, pdf_data, transcribe, render, jobs
+├── renderer/        Remotion project (src/motion) + render.mjs called by the backend
+├── scripts/         setup.ps1, start.ps1, make-share-zip.ps1
+├── storage/         jobs, styles and models at runtime (not in Git)
+├── Dockerfile       single container (e.g. Hugging Face Spaces, paid)
+└── docs/            deploy notes
 ```
 
 ## Run locally (Windows)
+**Easiest:** follow `HOW TO INSTALL.html`. Double-click `1 - Setup (first time only).bat`, then
+`2 - Start Website.bat` (local) or `3 - Start Website (online link).bat` (shareable link).
+Scripts live in `scripts/`. To share the project, run `scripts/make-share-zip.ps1`: it zips the
+committed files only (no videos, models, node_modules or `.env`).
+
 > Smart App Control blocks launchers like `pip.exe` and `uvicorn.exe`; always use `python -m ...`.
 
-First time:
+Manual setup, first time:
 ```powershell
 cd backend;  python -m venv .venv;  .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 cd ..\renderer;  npm install
@@ -82,7 +88,7 @@ Open http://localhost:8000. For frontend development with hot reload, also run `
 | `REMOTION_CONCURRENCY` | auto | Parallel frames while rendering |
 
 ## Online for free (from this computer)
-Double-click **`Jalankan Website.bat`**. It starts the server and a free Cloudflare quick tunnel,
+Double-click **`3 - Start Website (online link).bat`**. It starts the server and a free Cloudflare quick tunnel,
 then shows the public `https://….trycloudflare.com` link and the password (from `backend/.env`).
 The site is online while that window stays open; the link changes on every start.
 

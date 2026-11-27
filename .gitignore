@@ -25,3 +25,6 @@ Thumbs.db
 
 # Preview renders
 *.mp4
+
+# Share packages
+*.zip
