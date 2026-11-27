@@ -1,5 +1,5 @@
 # AI Video Generator - first-time setup for Windows 10/11.
-# Run it with "1 - Setup (first time only).bat". Safe to run again: finished steps are skipped/refreshed.
+# Run it with "Windows - 1 Setup (first time only).bat". Safe to run again: finished steps are skipped/refreshed.
 param(
     [switch]$NoVision,    # skip the optional 3.3 GB vision model (reference styles)
     [switch]$Unattended   # no questions: vision model yes (unless -NoVision), Cloudflare Tunnel no
@@ -99,5 +99,5 @@ if ($cloud -match '^[yY]') { Install-Tool 'Cloudflare Tunnel' 'Cloudflare.cloudf
 Say ''
 Say '  ============================================================' Green
 Say '   SETUP COMPLETE' Green
-Say '   Next: double-click "2 - Start Website.bat"' Green
+Say '   Next: double-click "Windows - 2 Start Website.bat"' Green
 Say '  ============================================================' Green

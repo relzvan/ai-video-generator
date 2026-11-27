@@ -18,7 +18,7 @@ Say ''
 Say '  AI Video Generator - starting...' Cyan
 Say ''
 
-if (-not (Test-Path $python)) { Say '  Setup has not been run yet. Double-click "1 - Setup (first time only).bat" first.' Red; exit 1 }
+if (-not (Test-Path $python)) { Say '  Setup has not been run yet. Double-click "Windows - 1 Setup (first time only).bat" first.' Red; exit 1 }
 if (-not (Test-Path (Join-Path $root 'frontend\out\index.html'))) {
     Say '  Building the website (first time only, 1-2 minutes)...'
     Push-Location (Join-Path $root 'frontend'); npm.cmd run build | Out-Null; Pop-Location
@@ -109,7 +109,7 @@ if ($Online) {
     Say '   Share this link with others. It changes every time you restart.'
     Say '   Tip: set a password in backend\.env before sharing a link publicly.'
 } else {
-    Say '   Only this computer can open it. Use "3 - Start Website (online link).bat" to share it.'
+    Say '   Only this computer can open it. Use "Windows - 3 Start Website (online link).bat" to share it.'
 }
 Say '   The address was copied to the clipboard.'
 Say ''

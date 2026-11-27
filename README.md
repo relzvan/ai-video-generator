@@ -56,8 +56,9 @@ ai-video-generator/
 ```
 
 ## Run locally (Windows)
-**Easiest:** follow `HOW TO INSTALL.html`. Double-click `1 - Setup (first time only).bat`, then
-`2 - Start Website.bat` (local) or `3 - Start Website (online link).bat` (shareable link).
+**Easiest:** follow `HOW TO INSTALL.html`. Windows: double-click `Windows - 1 Setup (first time only).bat`, then `Windows - 2 Start Website.bat`
+(local) or `Windows - 3 Start Website (online link).bat`. Mac: run the matching `Mac - … .command` files
+(in Terminal: `bash ` + drag the file in). Scripts: `scripts/setup.ps1|sh`, `scripts/start.ps1|sh`.
 Scripts live in `scripts/`. To share the project, run `scripts/make-share-zip.ps1`: it zips the
 committed files only (no videos, models, node_modules or `.env`).
 
@@ -88,7 +89,7 @@ Open http://localhost:8000. For frontend development with hot reload, also run `
 | `REMOTION_CONCURRENCY` | auto | Parallel frames while rendering |
 
 ## Online for free (from this computer)
-Double-click **`3 - Start Website (online link).bat`**. It starts the server and a free Cloudflare quick tunnel,
+Use **`Windows - 3 Start Website (online link).bat`** or **`Mac - 3 Start Website (online link).command`**. It starts the server and a free Cloudflare quick tunnel,
 then shows the public `https://….trycloudflare.com` link and the password (from `backend/.env`).
 The site is online while that window stays open; the link changes on every start.
 
