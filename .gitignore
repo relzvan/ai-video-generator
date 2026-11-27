@@ -22,3 +22,6 @@ LINK-WEBSITE.txt
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Preview renders
+*.mp4

@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from "remotion";
 import type { Theme } from "../themes";
 import type { WordData } from "../types";
 
@@ -31,7 +31,6 @@ const buildChunks = (words: WordData[]): Chunk[] => {
 /** Kinetic, word-highlighted captions synced to the narration. */
 export const Captions: React.FC<{ words: WordData[]; theme: Theme }> = ({ words, theme }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
   const chunks = useMemo(() => buildChunks(words), [words]);
 
   const idx = chunks.findIndex((c, i) => {
@@ -41,7 +40,7 @@ export const Captions: React.FC<{ words: WordData[]; theme: Theme }> = ({ words,
   if (idx === -1) return null;
   const chunk = chunks[idx];
 
-  const pop = spring({ frame: frame - chunk.start, fps, config: { damping: 14, stiffness: 160 }, durationInFrames: 12 });
+  const pop = interpolate(frame - chunk.start, [0, 8], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.bezier(0.22, 1, 0.36, 1) });
   const isBold = theme.name === "bold";
 
   return (
@@ -58,8 +57,8 @@ export const Captions: React.FC<{ words: WordData[]; theme: Theme }> = ({ words,
           borderRadius: 28,
           background: theme.captionBg,
           backdropFilter: theme.captionBg === "transparent" ? undefined : "blur(12px)",
-          transform: `scale(${0.85 + 0.15 * pop}) translateY(${(1 - pop) * 30}px)`,
-          opacity: Math.min(1, pop * 1.5),
+          transform: `translateY(${(1 - pop) * 12}px)`,
+          opacity: pop,
           fontFamily: theme.bodyFont,
           fontWeight: isBold ? 900 : 700,
           fontSize: isBold ? 76 : 58,
@@ -70,7 +69,6 @@ export const Captions: React.FC<{ words: WordData[]; theme: Theme }> = ({ words,
           const next = chunk.words[i + 1];
           const active = frame >= w.startFrame && frame < (next ? next.startFrame : w.endFrame + 8);
           const spoken = frame >= w.startFrame;
-          const wordPop = spring({ frame: frame - w.startFrame, fps, config: { damping: 12, stiffness: 200 }, durationInFrames: 8 });
           const text = theme.captionUpper ? w.text.toUpperCase() : w.text;
           return (
             <span
@@ -78,8 +76,7 @@ export const Captions: React.FC<{ words: WordData[]; theme: Theme }> = ({ words,
               style={{
                 display: "inline-block",
                 color: active ? theme.captionActive : theme.captionText,
-                opacity: spoken ? 1 : 0.45,
-                transform: `scale(${active ? 1 + 0.1 * wordPop : 1})`,
+                opacity: spoken ? 1 : 0.5,
                 textShadow: theme.captionStroke
                   ? `0 0 2px ${theme.captionStroke}, 4px 4px 0 ${theme.captionStroke}, -2px -2px 0 ${theme.captionStroke}, 2px -2px 0 ${theme.captionStroke}, -2px 2px 0 ${theme.captionStroke}`
                   : undefined,

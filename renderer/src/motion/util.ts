@@ -1,20 +1,25 @@
-import { Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import type React from "react";
+import { Easing, interpolate, useCurrentFrame } from "remotion";
 
 export const CLAMP = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
-export const TRANSITION = 14;
 
-/** Spring that starts `delay` frames into the scene. */
-export const useIn = (delay = 0, config: { damping?: number; stiffness?: number; mass?: number } = {}) => {
+/** Frames the outgoing scene overlaps the next one (soft crossfade). */
+export const TRANSITION = 12;
+
+/** One smooth ease for everything: fast start, long gentle settle, no overshoot. */
+export const EASE = Easing.bezier(0.22, 1, 0.36, 1);
+
+/** 0→1 over `length` frames starting `delay` frames into the scene. */
+export const useReveal = (delay = 0, length = 18, easing = EASE) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  return spring({ frame: frame - delay, fps, config: { damping: 16, stiffness: 120, mass: 0.8, ...config } });
+  return interpolate(frame, [delay, delay + length], [0, 1], { ...CLAMP, easing });
 };
 
-/** 0→1 over [start, start+length] with a smooth ease-out. */
-export const useProgress = (start: number, length: number, easing = Easing.out(Easing.cubic)) => {
-  const frame = useCurrentFrame();
-  return interpolate(frame, [start, start + length], [0, 1], { ...CLAMP, easing });
-};
+/** Standard entrance style: fade in while rising a little. */
+export const riseStyle = (p: number, distance = 28): React.CSSProperties => ({
+  opacity: p,
+  transform: `translateY(${(1 - p) * distance}px)`,
+});
 
 export const decimalsOf = (v: number) => {
   if (Number.isInteger(v)) return 0;
