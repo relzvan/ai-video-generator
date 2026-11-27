@@ -70,7 +70,7 @@ try { Set-Clipboard -Value $url } catch {}
 Say ''
 Say '  ============================================================' Cyan
 Say "   WEBSITE ONLINE:  $url" Yellow
-Say "   Password      :  $pw" Yellow
+if ($pw) { Say "   Password      :  $pw" Yellow } else { Say '   Password      :  (tidak ada, langsung bisa dipakai)' Yellow }
 Say '  ============================================================' Cyan
 Say '   Link sudah disalin (tinggal Ctrl+V) dan disimpan di LINK-WEBSITE.txt'
 Say '   Link ini berubah setiap kali website dinyalakan ulang.'
