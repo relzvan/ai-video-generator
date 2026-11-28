@@ -15,8 +15,8 @@ import traceback
 import uuid
 from pathlib import Path
 
-from app.config import JOB_RETENTION_DAYS, JOBS_DIR, MAX_PAGES, TEMPLATES
-from app.services import cuts, depth, media, tour
+from app.config import JOB_RETENTION_DAYS, JOBS_DIR, MAX_PAGES
+from app.services import brands, cuts, depth, media, tour
 from app.services.beats import make_beats
 from app.services.pdf_data import extract_data
 from app.services.planner import plan_scenes, plan_talking_head
@@ -91,11 +91,16 @@ def new_job_id() -> str:
 
 
 def valid_template(template: str) -> bool:
-    return template in TEMPLATES
+    """A job's template is the id of a brand kit."""
+    return brands.get(template) is not None
 
 
 def template_names() -> list[str]:
-    return list(TEMPLATES)
+    return [b["id"] for b in brands.list_brands()]
+
+
+def template_labels() -> dict[str, str]:
+    return {b["id"]: b["name"] for b in brands.list_brands()}
 
 
 # ---------- public API ----------
@@ -250,8 +255,9 @@ def _render_version(job_id: str, scenes: list[dict], template: str, captions: bo
     number = max([v["number"] for v in job["versions"]], default=0) + 1
     write_json({"scenes": scenes, "template": template, "captions": captions, "note": note}, d / f"scenes_v{number}.json")
     builder = build_th_props if job.get("mode") == "talking_head" else build_props
-    props = builder(job_id, template, plan["beats"], scenes, words, job["duration_seconds"], job.get("language"),
-                    captions, sfx=job.get("sfx", True))
+    base, brand = brands.render_look(template)
+    props = builder(job_id, base, plan["beats"], scenes, words, job["duration_seconds"], job.get("language"),
+                    captions, brand=brand, sfx=job.get("sfx", True))
     write_json(props, d / f"props_v{number}.json")
     out = d / f"video_v{number}.mp4"
     out.unlink(missing_ok=True)

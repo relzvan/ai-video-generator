@@ -1,4 +1,5 @@
 import type { MotionScene } from "../motion/types";
+import type { BrandLook } from "../themes";
 import type { TemplateName, WordData } from "../types";
 
 export type Layout = "speaker" | "speaker_icon" | "speaker_stat" | "split" | "cutaway";
@@ -10,6 +11,8 @@ export type THProps = {
   fps: number;
   durationInFrames: number;
   template: TemplateName;
+  /** Brand kit look; overrides template when present. */
+  brand?: BrandLook | null;
   locale: string;
   /** Prepared speaker footage (9:16). null = placeholder (previews). */
   videoSrc: string | null;

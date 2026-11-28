@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.auth import ProtectedFiles
 from app.config import APP_PASSWORD, FRONTEND_DIST, FRONTEND_ORIGINS, JOBS_DIR, OLLAMA_MODEL, RENDERER_DIR, WHISPER_MODEL
+from app.routes import brands as brands_routes
 from app.routes import jobs as jobs_routes
 from app.services import jobs
 from app.services.planner import ollama_available
@@ -53,6 +54,7 @@ def health():
 
 app.include_router(jobs_routes.public)
 app.include_router(jobs_routes.router)
+app.include_router(brands_routes.router)
 
 # Job folders use random 32-char ids, so media URLs are not guessable; with APP_PASSWORD set
 # they also need the password (session cookie) or the renderer's internal token.

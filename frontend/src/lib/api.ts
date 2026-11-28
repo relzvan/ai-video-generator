@@ -1,4 +1,3 @@
-export type BuiltInTemplate = "modern" | "bold" | "minimal";
 export type JobStatus = "queued" | "processing" | "done" | "failed";
 
 export type Version = {
@@ -272,22 +271,59 @@ export const api = {
   getRevision: (pw: string, id: string) => request<Proposal>(`/api/jobs/${id}/revise`, pw),
   discardRevision: (pw: string, id: string) => request<void>(`/api/jobs/${id}/revise`, pw, { method: "DELETE" }),
   applyRevision: (pw: string, id: string) => request<Job>(`/api/jobs/${id}/versions`, pw, json({ from_proposal: true })),
+  listBrands: (pw: string) => request<Brand[]>("/api/brands", pw),
+  createBrand: (pw: string, brand: BrandInput) => request<Brand>("/api/brands", pw, json(brand)),
+  updateBrand: (pw: string, id: string, brand: BrandInput) => request<Brand>(`/api/brands/${id}`, pw, { ...json(brand), method: "PUT" }),
+  deleteBrand: (pw: string, id: string) => request<void>(`/api/brands/${id}`, pw, { method: "DELETE" }),
   saveManualVersion: (pw: string, id: string, scenes: Scene[], template: string, captions: boolean, note: string) =>
     request<Job>(`/api/jobs/${id}/versions`, pw, json({ scenes, template, captions, note })),
   restoreVersion: (pw: string, id: string, n: number) => request<Job>(`/api/jobs/${id}/versions/${n}/restore`, pw, { method: "POST" }),
 
 };
 
-export const BUILT_IN: { id: BuiltInTemplate; name: string; desc: string; swatch: string }[] = [
-  { id: "modern", name: "Modern", desc: "Dark, violet & cyan", swatch: "from-[#1B1240] via-[#8B5CF6] to-[#22D3EE]" },
-  { id: "bold", name: "Bold", desc: "Black & yellow, big caps", swatch: "from-black via-[#1A1A1A] to-[#FACC15]" },
-  { id: "minimal", name: "Minimal", desc: "Light & elegant", swatch: "from-[#F4F1EA] via-[#E8E2D5] to-[#FF5A36]" },
+/** A brand kit: the user's own look (colours, fonts, subtitle style). A job's template is its id. */
+export type Brand = {
+  id: string;
+  name: string;
+  bg: string;
+  text: string;
+  accent: string;
+  accent2: string;
+  title_font: string;
+  body_font: string;
+  uppercase: boolean;
+  subtitle_style: "box" | "outline";
+  backdrop: "glow" | "rays" | "plain";
+  emphasis: "color" | "serif_italic";
+};
+export type BrandInput = Omit<Brand, "id">;
+
+/** Google Fonts a brand kit can use (same list as the renderer and backend). */
+/** `title`: headline weight (some display fonts only have one weight). */
+export const BRAND_FONTS: { name: string; kind: "Sans" | "Display" | "Serif"; title: number }[] = [
+  { name: "Inter", kind: "Sans", title: 800 },
+  { name: "Montserrat", kind: "Sans", title: 900 },
+  { name: "Poppins", kind: "Sans", title: 800 },
+  { name: "DM Sans", kind: "Sans", title: 700 },
+  { name: "Manrope", kind: "Sans", title: 800 },
+  { name: "Plus Jakarta Sans", kind: "Sans", title: 800 },
+  { name: "Outfit", kind: "Sans", title: 800 },
+  { name: "Sora", kind: "Sans", title: 800 },
+  { name: "Space Grotesk", kind: "Sans", title: 700 },
+  { name: "Rubik", kind: "Sans", title: 800 },
+  { name: "Raleway", kind: "Sans", title: 800 },
+  { name: "Nunito", kind: "Sans", title: 800 },
+  { name: "Oswald", kind: "Display", title: 700 },
+  { name: "Bebas Neue", kind: "Display", title: 400 },
+  { name: "Anton", kind: "Display", title: 400 },
+  { name: "Fraunces", kind: "Serif", title: 800 },
+  { name: "Playfair Display", kind: "Serif", title: 800 },
+  { name: "Lora", kind: "Serif", title: 700 },
+  { name: "DM Serif Display", kind: "Serif", title: 400 },
 ];
 
-export const styleLabel = (template: string) => {
-  if (template.startsWith("style:")) return "Custom style";
-  return BUILT_IN.find((b) => b.id === template)?.name ?? template;
-};
+export const styleLabel = (template: string, brands: Brand[]) =>
+  brands.find((b) => b.id === template)?.name ?? (template.startsWith("style:") ? "Custom style" : "Deleted brand kit");
 
 export const SCENE_TYPE_NAMES: Record<SceneType, string> = {
   hook: "Opening title",

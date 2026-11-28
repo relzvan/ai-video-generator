@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, BUILT_IN, type Job } from "@/lib/api";
+import { api, type Brand, type BrandInput, type Job } from "@/lib/api";
+import BrandEditor, { BrandPreview, useGoogleFonts } from "./BrandEditor";
 import TourForm from "./TourForm";
 
 const MAX_MB = 50;
 const MAX_VIDEO_MB = 2048;
+
+const NEW_BRAND: BrandInput = {
+  name: "My brand", bg: "#0B0B14", text: "#FFFFFF", accent: "#8B5CF6", accent2: "#22D3EE", title_font: "Inter",
+  body_font: "Inter", uppercase: false, subtitle_style: "box", backdrop: "glow", emphasis: "color",
+};
 
 type Mode = "voiceover" | "talking_head" | "property_tour";
 const MODES: { id: Mode; name: string; desc: string }[] = [
@@ -77,9 +83,13 @@ export function DropZone({
 
 export default function CreateForm({
   password,
+  brands,
+  onBrandsChanged,
   onCreated,
 }: {
   password: string;
+  brands: Brand[];
+  onBrandsChanged: () => void;
   onCreated: (job: Job) => void;
 }) {
   const [mode, setMode] = useState<Mode>("voiceover");
@@ -88,6 +98,10 @@ export default function CreateForm({
   const [audio, setAudio] = useState<File | null>(null);
   const [video, setVideo] = useState<File | null>(null);
   const [template, setTemplate] = useState<string>("modern");
+  const [editing, setEditing] = useState<Brand | BrandInput | null>(null);
+  // The chosen brand kit, or the first one if the chosen kit was deleted.
+  const brandId = brands.some((b) => b.id === template) ? template : (brands[0]?.id ?? template);
+  useGoogleFonts(brands.map((b) => b.title_font));
   const [captions, setCaptions] = useState(true);
   const [cutSilences, setCutSilences] = useState(true);
   const [sfx, setSfx] = useState(true);
@@ -122,7 +136,7 @@ export default function CreateForm({
     const form = new FormData();
     form.append("mode", mode);
     form.append("title", title);
-    form.append("template", template);
+    form.append("template", brandId);
     form.append("captions", String(captions));
     form.append("cut_silences", String(cutSilences));
     form.append("sfx", String(sfx));
@@ -235,22 +249,74 @@ export default function CreateForm({
         />
       </div>
 
-      <p className="mt-5 text-xs font-medium uppercase tracking-wide text-muted">Style</p>
-      <div className="mt-2 grid grid-cols-3 gap-2">
-        {BUILT_IN.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTemplate(t.id)}
-            aria-pressed={template === t.id}
-            className={`rounded-xl border p-2 text-left transition ${template === t.id ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-line hover:border-muted"}`}
-          >
-            <div className={`aspect-[9/12] w-full rounded-lg bg-gradient-to-b ${t.swatch}`} />
-            <p className="mt-2 text-sm font-medium">{t.name}</p>
-            <p className="text-[11px] leading-tight text-muted">{t.desc}</p>
+      <div className="mt-5 flex items-baseline justify-between">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted">Brand kit</p>
+        {brands.length > 0 && (
+          <button type="button" onClick={() => setEditing(brands.find((b) => b.id === brandId) ?? brands[0])} className="text-xs text-accent hover:underline">
+            Edit selected
           </button>
-        ))}
+        )}
       </div>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        {brands.map((b) => (
+          <div key={b.id} className="group relative">
+            <button
+              type="button"
+              onClick={() => setTemplate(b.id)}
+              aria-pressed={brandId === b.id}
+              className={`h-full w-full rounded-xl border p-2 text-left transition ${brandId === b.id ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-line hover:border-muted"}`}
+            >
+              <BrandPreview brand={b} compact />
+              <p className="mt-2 truncate text-sm font-medium">{b.name}</p>
+              <p className="truncate text-[11px] leading-tight text-muted">{b.title_font === b.body_font ? b.title_font : `${b.title_font} + ${b.body_font}`}</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(b)}
+              aria-label={`Edit ${b.name}`}
+              className="absolute right-3 top-3 grid size-7 place-items-center rounded-md bg-black/55 text-white opacity-0 transition hover:bg-black/75 focus:opacity-100 group-hover:opacity-100"
+            >
+              <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            // A new kit starts as a copy of the selected one.
+            const from = brands.find((b) => b.id === brandId) ?? NEW_BRAND;
+            const look: BrandInput & { id?: string } = { ...from, name: "My brand" };
+            delete look.id;
+            setEditing(look);
+          }}
+          className="grid min-h-32 place-items-center rounded-xl border border-dashed border-line p-2 text-center text-sm text-muted transition hover:border-accent hover:text-foreground"
+        >
+          <span>
+            <span className="block text-2xl leading-none">+</span>
+            New brand kit
+          </span>
+        </button>
+      </div>
+      {editing && (
+        <BrandEditor
+          brand={editing}
+          canDelete={brands.length > 1}
+          password={password}
+          onClose={() => setEditing(null)}
+          onSaved={(b) => {
+            setEditing(null);
+            setTemplate(b.id);
+            onBrandsChanged();
+          }}
+          onDeleted={() => {
+            setEditing(null);
+            onBrandsChanged();
+          }}
+        />
+      )}
 
       <label className="mt-4 flex cursor-pointer items-center justify-between rounded-xl border border-line px-4 py-3">
         <span>

@@ -5,7 +5,7 @@ import type { Accent } from "../motion/types";
 import { Backdrop } from "../motion/Backdrop";
 import { SceneSwitch } from "../motion/Scenes";
 import { CLAMP, decimalsOf, EASE, formatValue } from "../motion/util";
-import { getTheme, type Theme } from "../themes";
+import { resolveTheme, type Theme } from "../themes";
 import { KineticCaptions } from "./Captions";
 import type { Layout, THProps, THScene } from "./types";
 
@@ -201,8 +201,8 @@ const Cutaway: React.FC<{ scene: THScene; theme: Theme; words: THProps["words"];
 
 // ---------- composition ----------
 
-export const TalkingHead: React.FC<THProps> = ({ template, locale, videoSrc, faceY, showCaptions, sfx = true, scenes, words, durationInFrames }) => {
-  const theme = getTheme(template);
+export const TalkingHead: React.FC<THProps> = ({ template, brand, locale, videoSrc, faceY, showCaptions, sfx = true, scenes, words, durationInFrames }) => {
+  const theme = resolveTheme(template, brand);
   const frame = useCurrentFrame();
   const idx = useSceneIndex(scenes);
   const layout = scenes[idx]?.layout ?? "speaker";

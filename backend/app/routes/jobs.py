@@ -334,7 +334,8 @@ def _run_proposal(job_id: str, instruction: str) -> None:
     try:
         data = jobs.plan_data(job_id)
         result = revise.propose(instruction, data["beats"], data["scenes"], data["look"], data["pdf_data"],
-                                data["language"], jobs.template_names(), data["mode"])
+                                data["language"], jobs.template_names(), data["mode"],
+                                jobs.template_labels())
         state = {"status": "ready", **result}
     except Exception as exc:  # noqa: BLE001
         state = {"status": "failed", "error": str(exc)[:500], "instruction": instruction}

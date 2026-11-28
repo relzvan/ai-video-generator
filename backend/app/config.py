@@ -50,6 +50,7 @@ VIDEO_WIDTH = 1080
 VIDEO_HEIGHT = 1920
 VIDEO_FPS = 30
 
+# Hand-tuned renderer themes; also the ids of the starter brand kits (app/services/brands.py).
 TEMPLATES = ("modern", "bold", "minimal")
 
 for d in (JOBS_DIR, MODELS_DIR):

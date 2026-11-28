@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from app.auth import INTERNAL_TOKEN
-from app.config import INTERNAL_BASE_URL, RENDER_TIMEOUT_MINUTES, RENDERER_DIR, VIDEO_FPS
+from app.config import INTERNAL_BASE_URL, RENDER_TIMEOUT_MINUTES, RENDERER_DIR, TEMPLATES, VIDEO_FPS
 
 LOCALES = {"id": "id-ID", "en": "en-US", "ms": "ms-MY"}
 
@@ -65,7 +65,8 @@ def _timed_scene(scene: dict, beat: dict, words: list[dict], start: int, dur: in
 
 
 def build_props(job_id: str, template: str, beats: list[dict], scenes: list[dict], words: list[dict],
-                duration: float, language: str | None, show_captions: bool, sfx: bool = True) -> dict:
+                duration: float, language: str | None, show_captions: bool, brand: dict | None = None,
+                sfx: bool = True) -> dict:
     fps = VIDEO_FPS
     total = max(1, math.ceil(duration * fps))
     out_scenes = []
@@ -78,8 +79,9 @@ def build_props(job_id: str, template: str, beats: list[dict], scenes: list[dict
         "sfx": sfx,
         "fps": fps,
         "durationInFrames": total,
-        # Jobs made with a removed reference style fall back to the Modern look.
-        "template": template if not template.startswith("style:") else "modern",
+        "template": template if template in TEMPLATES else "modern",
+        # A brand kit look (colours, fonts…); None = the built-in theme named by "template".
+        "brand": brand,
         "locale": LOCALES.get(language or "", "en-US"),
         "audioSrc": internal_media_url(job_id, "audio.wav"),
         "showCaptions": show_captions,
@@ -92,11 +94,11 @@ def build_props(job_id: str, template: str, beats: list[dict], scenes: list[dict
 
 
 def build_th_props(job_id: str, template: str, beats: list[dict], scenes: list[dict], words: list[dict],
-                   duration: float, language: str | None, show_captions: bool,
+                   duration: float, language: str | None, show_captions: bool, brand: dict | None = None,
                    face_y: float = 0.36, sfx: bool = True) -> dict:
     """Props for the TalkingHead composition: same scenes/words as the voice-over mode plus the
     speaker footage (the prepared working copy) and a layout per scene."""
-    props = build_props(job_id, template, beats, scenes, words, duration, language, show_captions, sfx=sfx)
+    props = build_props(job_id, template, beats, scenes, words, duration, language, show_captions, brand=brand, sfx=sfx)
     props.pop("audioSrc", None)
     props.update({
         "composition": "TalkingHead",
