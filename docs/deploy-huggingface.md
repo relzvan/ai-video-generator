@@ -3,9 +3,10 @@
 > **Perhatian (27 Nov 2026):** Space Docker di Hugging Face sekarang **wajib paket berbayar (PRO)**.
 > Yang masih gratis hanya Static Space. Untuk versi gratis, pakai `Jalankan Website.bat` (website online dari komputermu).
 > Panduan di bawah hanya berlaku kalau kamu berlangganan PRO.
+> Alternatif gratis di cloud: server sendiri dengan Docker, lihat [deploy-cloud.md](deploy-cloud.md).
 
-Website, server, Whisper dan Remotion semuanya berjalan dalam **satu Space** gratis.
-Kamu cukup punya akun Hugging Face. Tidak perlu kartu kredit.
+Website, server, Whisper dan Remotion semuanya berjalan dalam **satu Space**.
+AI lokal (Ollama) tidak ikut di Space, jadi adegan direncanakan dengan aturan sederhana.
 
 ## 1. Buat akun Hugging Face
 1. Buka https://huggingface.co/join dan daftar (gratis).
@@ -68,7 +69,7 @@ git push space main
 ```
 Space akan build ulang otomatis.
 
-## Batasan versi gratis
+## Batasan
 - **Render lebih lambat** daripada di komputermu. Video 1 menit kira-kira 5–10 menit.
 - **Server tidur** kalau tidak dipakai sekitar 2 hari. Saat dibuka lagi, tunggu sekitar 1 menit sampai bangun.
 - **File tidak permanen.** Video bisa hilang kalau Space restart atau build ulang, jadi langsung **download** setelah selesai.

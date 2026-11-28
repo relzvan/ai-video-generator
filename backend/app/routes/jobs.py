@@ -1,18 +1,19 @@
 """HTTP API for video jobs, revisions and versions."""
 from __future__ import annotations
 
-import hmac
 import json
 import shutil
 import threading
 import time
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app.config import APP_PASSWORD, MAX_UPLOAD_MB, MAX_VIDEO_MB
+from app import auth
+from app.auth import require_password
+from app.config import APP_PASSWORD, MAX_UPLOAD_MB, MAX_VIDEO_MB, MIN_FREE_DISK_MB
 from app.services import jobs, revise
 
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
@@ -20,22 +21,27 @@ VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 CHUNK = 1024 * 1024
 
 
-def require_password(x_app_password: str = Header(default="")) -> None:
-    if APP_PASSWORD and not hmac.compare_digest(x_app_password.encode(), APP_PASSWORD.encode()):
-        raise HTTPException(status_code=401, detail="Wrong password.")
-
-
 router = APIRouter(prefix="/api", dependencies=[Depends(require_password)])
+# Routes that must work without being signed in.
+public = APIRouter(prefix="/api")
+
+
+def _disk_full(path: Path) -> bool:
+    return MIN_FREE_DISK_MB > 0 and shutil.disk_usage(path).free < MIN_FREE_DISK_MB * CHUNK
 
 
 async def save_upload(upload: UploadFile, dst: Path, max_mb: int = MAX_UPLOAD_MB) -> None:
     limit = max_mb * CHUNK
     size = 0
+    chunks = 0
     with dst.open("wb") as f:
         while chunk := await upload.read(CHUNK):
             size += len(chunk)
+            chunks += 1
             if size > limit:
                 raise HTTPException(status_code=413, detail=f"{upload.filename} is larger than {max_mb} MB.")
+            if chunks % 64 == 0 and _disk_full(dst.parent):  # check about every 64 MB
+                raise HTTPException(status_code=507, detail="The server's disk is almost full. Delete old videos and try again.")
             f.write(chunk)
     if size == 0:
         raise HTTPException(status_code=400, detail=f"{upload.filename} is empty.")
@@ -49,8 +55,20 @@ def _job_or_404(job_id: str) -> dict:
 
 
 @router.get("/auth/check")
-def auth_check():
+def auth_check(request: Request, response: Response):
+    """Confirms the password and gives the browser a session cookie, so video players, thumbnails
+    and download links (which cannot send headers) work too."""
+    if APP_PASSWORD:
+        value, max_age = auth.make_session()
+        response.set_cookie(auth.COOKIE_NAME, value, max_age=max_age, httponly=True, samesite="lax",
+                            secure=request.url.scheme == "https", path="/")
+        auth.clear_failures(auth.client_ip(request))
     return {"ok": True}
+
+
+@public.post("/auth/logout", status_code=204)
+def logout(response: Response):
+    response.delete_cookie(auth.COOKIE_NAME, path="/")
 
 
 @router.get("/jobs")
@@ -88,6 +106,8 @@ async def create_job(
     if mode == "voiceover" and ext not in AUDIO_EXTS:
         raise HTTPException(status_code=400, detail="Audio must be MP3, WAV, M4A, AAC, OGG or FLAC.")
 
+    if _disk_full(jobs.JOBS_DIR):
+        raise HTTPException(status_code=507, detail="The server's disk is almost full. Delete old videos and try again.")
     job_id = jobs.new_job_id()
     d = jobs.job_dir(job_id)
     d.mkdir(parents=True)
@@ -151,8 +171,46 @@ def get_plan(job_id: str):
     }
 
 
+# Prepared "Ask AI" revisions, one per job. Kept in memory and in proposal.json so a restart
+# does not lose a revision that is ready to apply.
 _proposals: dict[str, dict] = {}
 _proposal_lock = threading.Lock()
+
+
+def _proposal_file(job_id: str) -> Path:
+    return jobs.job_dir(job_id) / "proposal.json"
+
+
+def _get_proposal(job_id: str) -> dict | None:
+    """Call with _proposal_lock held."""
+    if job_id in _proposals:
+        return _proposals[job_id]
+    path = _proposal_file(job_id)
+    if not path.exists():
+        return None
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    if state.get("status") == "thinking":  # the server restarted while the AI was working
+        state = {"status": "failed", "error": "The server restarted. Send the request again.",
+                 "instruction": state.get("instruction", "")}
+    _proposals[job_id] = state
+    return state
+
+
+def _set_proposal(job_id: str, state: dict | None) -> None:
+    """Call with _proposal_lock held. None removes it."""
+    path = _proposal_file(job_id)
+    if state is None:
+        _proposals.pop(job_id, None)
+        path.unlink(missing_ok=True)
+        return
+    _proposals[job_id] = state
+    if path.parent.exists():
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
 
 
 class ReviseRequest(BaseModel):
@@ -169,7 +227,7 @@ def _run_proposal(job_id: str, instruction: str) -> None:
         state = {"status": "failed", "error": str(exc)[:500], "instruction": instruction}
     state["finished_at"] = time.time()
     with _proposal_lock:
-        _proposals[job_id] = state
+        _set_proposal(job_id, state)
 
 
 @router.post("/jobs/{job_id}/revise", status_code=202)
@@ -181,24 +239,26 @@ def start_revision(job_id: str, body: ReviseRequest):
     if len(instruction) < 3:
         raise HTTPException(status_code=400, detail="Describe what should change.")
     with _proposal_lock:
-        if _proposals.get(job_id, {}).get("status") == "thinking":
+        if (_get_proposal(job_id) or {}).get("status") == "thinking":
             raise HTTPException(status_code=409, detail="A revision is already being prepared.")
-        _proposals[job_id] = {"status": "thinking", "instruction": instruction[:1000], "started_at": time.time()}
+        state = {"status": "thinking", "instruction": instruction[:1000], "started_at": time.time()}
+        _set_proposal(job_id, state)
     threading.Thread(target=_run_proposal, args=(job_id, instruction[:1000]), daemon=True).start()
-    return _proposals[job_id]
+    return state
 
 
 @router.get("/jobs/{job_id}/revise")
 def get_revision(job_id: str):
     _job_or_404(job_id)
     with _proposal_lock:
-        return _proposals.get(job_id, {"status": "none"})
+        return _get_proposal(job_id) or {"status": "none"}
 
 
 @router.delete("/jobs/{job_id}/revise", status_code=204)
 def discard_revision(job_id: str):
+    _job_or_404(job_id)
     with _proposal_lock:
-        _proposals.pop(job_id, None)
+        _set_proposal(job_id, None)
 
 
 class VersionRequest(BaseModel):
@@ -215,7 +275,7 @@ def create_version(job_id: str, body: VersionRequest):
     data = jobs.plan_data(job_id)
     if body.from_proposal:
         with _proposal_lock:
-            prop = _proposals.get(job_id)
+            prop = _get_proposal(job_id)
         if not prop or prop.get("status") != "ready":
             raise HTTPException(status_code=409, detail="There is no prepared revision to apply.")
         scenes, template, captions, note = prop["scenes"], prop["template"], prop["captions"], prop["instruction"]
@@ -233,7 +293,7 @@ def create_version(job_id: str, body: VersionRequest):
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     with _proposal_lock:
-        _proposals.pop(job_id, None)
+        _set_proposal(job_id, None)
     return job
 
 

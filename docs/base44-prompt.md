@@ -1,5 +1,8 @@
 # Prompt untuk Base44
 
+> **Catatan:** ini rancangan lama yang belum dipakai. API yang dijelaskan di bawah (`pdf_url`, `callback_url`,
+> Bearer token) **tidak ada** di backend saat ini. Website yang sekarang ada di folder `frontend/`.
+
 Salin semua teks di dalam kotak di bawah, lalu tempel ke kolom chat pembuatan aplikasi baru di Base44.
 Bagian "render server" belum ada. Saya yang membuatnya, dan alamat (URL) serta kuncinya diisi belakangan di Secrets Base44.
 

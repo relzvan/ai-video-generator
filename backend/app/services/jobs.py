@@ -16,7 +16,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from app.config import JOBS_DIR, MAX_PAGES, TEMPLATES
+from app.config import JOB_RETENTION_DAYS, JOBS_DIR, MAX_PAGES, TEMPLATES
 from app.services import cuts, media, style as styles
 from app.services.beats import make_beats
 from app.services.pdf_data import extract_data
@@ -370,6 +370,29 @@ def _worker() -> None:
             _queue.task_done()
 
 
+def cleanup_old_jobs(max_age_days: float = JOB_RETENTION_DAYS) -> list[str]:
+    """Deletes finished/failed videos not updated for max_age_days (0 = keep forever). Returns their ids."""
+    if max_age_days <= 0:
+        return []
+    cutoff = time.time() - max_age_days * 86400
+    with _lock:
+        old = [j["id"] for j in _jobs.values()
+               if j["status"] in ("done", "failed") and j.get("updated_at", j["created_at"]) < cutoff]
+    removed = [job_id for job_id in old if delete_job(job_id)]
+    if removed:
+        log.info("Deleted %d video(s) older than %g days", len(removed), max_age_days)
+    return removed
+
+
+def _janitor() -> None:
+    while True:
+        try:
+            cleanup_old_jobs()
+        except Exception:  # noqa: BLE001
+            log.error("Cleanup failed:\n%s", traceback.format_exc())
+        time.sleep(3600)
+
+
 def start() -> None:
     """Loads saved jobs/styles and starts the worker. Work interrupted by a restart is re-queued."""
     for path in sorted(JOBS_DIR.glob("*/job.json")):
@@ -394,3 +417,5 @@ def start() -> None:
             styles.save(s)
             _queue.put(("style", s["id"], {}))
     threading.Thread(target=_worker, name="render-worker", daemon=True).start()
+    if JOB_RETENTION_DAYS > 0:
+        threading.Thread(target=_janitor, name="cleanup", daemon=True).start()

@@ -11,9 +11,15 @@ import threading
 from pathlib import Path
 from typing import Callable
 
-from app.config import INTERNAL_BASE_URL, RENDERER_DIR, VIDEO_FPS
+from app.auth import INTERNAL_TOKEN
+from app.config import INTERNAL_BASE_URL, RENDER_TIMEOUT_MINUTES, RENDERER_DIR, VIDEO_FPS
 
 LOCALES = {"id": "id-ID", "en": "en-US", "ms": "ms-MY"}
+
+
+def internal_media_url(job_id: str, name: str) -> str:
+    """URL the headless renderer uses for a job file (works when the site is password protected)."""
+    return f"{INTERNAL_BASE_URL}/media/{job_id}/{name}?internal={INTERNAL_TOKEN}"
 
 
 def _norm(w: str) -> str:
@@ -76,7 +82,7 @@ def build_props(job_id: str, template: str, beats: list[dict], scenes: list[dict
         "template": template if not template.startswith("style:") else "modern",
         "style": style,
         "locale": LOCALES.get(language or "", "en-US"),
-        "audioSrc": f"{INTERNAL_BASE_URL}/media/{job_id}/audio.wav",
+        "audioSrc": internal_media_url(job_id, "audio.wav"),
         "showCaptions": show_captions,
         "scenes": out_scenes,
         "words": [
@@ -95,7 +101,7 @@ def build_th_props(job_id: str, template: str, beats: list[dict], scenes: list[d
     props.pop("audioSrc", None)
     props.update({
         "composition": "TalkingHead",
-        "videoSrc": f"{INTERNAL_BASE_URL}/media/{job_id}/proxy.mp4",
+        "videoSrc": internal_media_url(job_id, "proxy.mp4"),
         "faceY": face_y,
     })
     return props
@@ -118,6 +124,16 @@ def run_render(props_path: Path, out_path: Path, on_progress: Callable[[float], 
     err_lines: list[str] = []
     reader = threading.Thread(target=lambda: err_lines.extend(proc.stderr), daemon=True)
     reader.start()
+    timed_out = threading.Event()
+
+    def stop() -> None:
+        timed_out.set()
+        proc.kill()
+
+    timer = threading.Timer(RENDER_TIMEOUT_MINUTES * 60, stop) if RENDER_TIMEOUT_MINUTES > 0 else None
+    if timer:
+        timer.daemon = True
+        timer.start()
     for line in proc.stdout:
         line = line.strip()
         if line.startswith("PROGRESS "):
@@ -126,7 +142,13 @@ def run_render(props_path: Path, out_path: Path, on_progress: Callable[[float], 
             except ValueError:
                 pass
     code = proc.wait()
+    if timer:
+        timer.cancel()
     reader.join(timeout=5)
+    if timed_out.is_set():
+        out_path.unlink(missing_ok=True)
+        raise RuntimeError(f"Rendering took longer than {RENDER_TIMEOUT_MINUTES:g} minutes and was stopped. "
+                           "Try a shorter video or set RENDER_TIMEOUT_MINUTES higher.")
     if code != 0 or not out_path.exists():
         tail = "".join(err_lines)[-1500:].strip()
         raise RuntimeError(f"Rendering failed (code {code}). {tail}")

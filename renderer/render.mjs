@@ -59,8 +59,12 @@ const shortChrome = () => {
 try {
   const serveUrl = await getServeUrl();
   say("STAGE browser");
-  await ensureBrowser();
-  const browserExecutable = shortChrome();
+  // REMOTION_BROWSER_EXECUTABLE: use an already installed Chrome headless shell instead of downloading one.
+  let browserExecutable = process.env.REMOTION_BROWSER_EXECUTABLE || null;
+  if (!browserExecutable) {
+    await ensureBrowser();
+    browserExecutable = shortChrome();
+  }
   const composition = await selectComposition({ serveUrl, id: inputProps.composition || "MotionVideo", inputProps, browserExecutable });
   say("STAGE rendering");
   let last = -1;

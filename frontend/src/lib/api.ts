@@ -147,6 +147,8 @@ async function request<T>(path: string, password: string, init: RequestInit = {}
   try {
     res = await fetch(`${API_BASE}${path}`, {
       ...init,
+      // Sends/receives the session cookie, which video players and download links rely on.
+      credentials: "include",
       headers: { ...(init.headers ?? {}), "X-App-Password": password },
     });
   } catch {
@@ -176,6 +178,7 @@ const upload = <T,>(path: string, pw: string, form: FormData, onProgress: (f: nu
   new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE}${path}`);
+    xhr.withCredentials = true;
     xhr.setRequestHeader("X-App-Password", pw);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onload = () => {

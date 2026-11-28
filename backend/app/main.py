@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.auth import ProtectedFiles
 from app.config import APP_PASSWORD, FRONTEND_DIST, FRONTEND_ORIGINS, JOBS_DIR, OLLAMA_MODEL, WHISPER_MODEL
 from app.routes import jobs as jobs_routes
 from app.routes import styles as styles_routes
@@ -32,6 +33,7 @@ app = FastAPI(title="AI Video Generator API", version="0.2.0", lifespan=lifespan
 app.add_middleware(
     CORSMiddleware,
     allow_origins=FRONTEND_ORIGINS,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -52,12 +54,14 @@ def health():
     }
 
 
+app.include_router(jobs_routes.public)
 app.include_router(jobs_routes.router)
 app.include_router(styles_routes.router)
 
-# Job/style folders use random 32-char ids, so media URLs are not guessable.
-app.mount("/media", StaticFiles(directory=JOBS_DIR), name="media")
-app.mount("/styles-media", StaticFiles(directory=STYLES_DIR), name="styles-media")
+# Job/style folders use random 32-char ids, so media URLs are not guessable; with APP_PASSWORD set
+# they also need the password (session cookie) or the renderer's internal token.
+app.mount("/media", ProtectedFiles(directory=JOBS_DIR), name="media")
+app.mount("/styles-media", ProtectedFiles(directory=STYLES_DIR), name="styles-media")
 
 if FRONTEND_DIST.exists():
     app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="site")

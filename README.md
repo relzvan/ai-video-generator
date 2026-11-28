@@ -61,14 +61,18 @@ the reference's exact animations, footage or logos.
 ## Structure
 ```
 ai-video-generator/
-├── frontend/        Next.js website (static export → frontend/out), Indonesian UI
+├── frontend/        Next.js website (static export → frontend/out), English UI
 ├── backend/         FastAPI: /api (jobs), /media (job files), serves the website
-│   └── app/services/  planner, revise, style, beats, numbers, pdf_data, transcribe, render, jobs
+│   ├── app/auth.py    password, session cookie, protected media, login rate limit
+│   ├── app/services/  planner, revise, style, beats, numbers, pdf_data, transcribe, render, jobs
+│   └── tests/         pytest (pip install -r requirements-dev.txt; python -m pytest)
 ├── renderer/        Remotion project (src/motion) + render.mjs called by the backend
 ├── scripts/         setup.ps1, start.ps1, make-share-zip.ps1
 ├── storage/         jobs, styles and models at runtime (not in Git)
-├── Dockerfile       single container (e.g. Hugging Face Spaces, paid)
-└── docs/            deploy notes
+├── Dockerfile       app container (any Docker host, x86-64/ARM64; also Hugging Face Spaces)
+├── docker-compose.yml  app + local AI (Ollama) + optional HTTPS (Caddy)
+├── deploy/          install-server.sh, Caddyfile, .env.example
+└── docs/            deploy notes (deploy-cloud.md = own cloud server)
 ```
 
 ## Run locally (Windows)
@@ -103,14 +107,34 @@ Open http://localhost:8000. For frontend development with hot reload, also run `
 | `MAX_UPLOAD_MB` | `50` | Per-file upload limit |
 | `MAX_PAGES` | `30` | PDF pages used |
 | `REMOTION_CONCURRENCY` | auto | Parallel frames while rendering |
+| `RENDER_TIMEOUT_MINUTES` | `90` | A render running longer is stopped (0 = no limit) |
+| `JOB_RETENTION_DAYS` | `0` | Delete finished/failed videos after this many days (0 = never) |
+| `MIN_FREE_DISK_MB` | `2048` | Refuse uploads when the disk has less free space |
+| `SESSION_DAYS` | `30` | How long a browser stays signed in |
+| `LOGIN_MAX_FAILURES` / `LOGIN_WINDOW_MINUTES` | `10` / `15` | Wrong passwords per IP before logins are refused for a while |
+| `OLLAMA_URL` | `http://127.0.0.1:11434` | Where the local AI runs (another machine/container is fine) |
+| `REMOTION_BROWSER_EXECUTABLE` | empty | Use an installed Chrome headless shell instead of downloading one |
+
+When `APP_PASSWORD` is set, the API **and** the media files (videos, thumbnails, uploads) need it.
+Signing in gives the browser a session cookie, so video players and download links work; the
+renderer reads job media with a per-process internal token.
 
 ## Online for free (from this computer)
 Use **`Windows - 3 Start Website (online link).bat`** or **`Mac - 3 Start Website (online link).command`**. It starts the server and a free Cloudflare quick tunnel,
 then shows the public `https://….trycloudflare.com` link and the password (from `backend/.env`).
 The site is online while that window stays open; the link changes on every start.
 
-## Deploy to a server
-The `Dockerfile` targets Hugging Face Spaces, but Docker Spaces now need a paid HF plan
-(see [docs/deploy-huggingface.md](docs/deploy-huggingface.md)). It also works on any Docker host.
+## Deploy to a cloud server
+Everything (website, API, Whisper, Remotion, FFmpeg and the local AI via Ollama) runs on one server
+with Docker Compose; no paid services are used by the app. On a fresh Ubuntu server:
+```bash
+sudo bash deploy/install-server.sh --https
+```
+This installs Docker, generates a password, and serves the site on `https://<server-ip>.sslip.io`
+with a free certificate. Videos are kept in a Docker volume; old ones can be deleted automatically
+(`JOB_RETENTION_DAYS`). Full guide (in Indonesian), including a free Oracle Cloud server:
+[docs/deploy-cloud.md](docs/deploy-cloud.md).
+
+Hugging Face Docker Spaces now need a paid plan ([docs/deploy-huggingface.md](docs/deploy-huggingface.md)).
 
 Remotion is free for individuals and companies of up to 3 people; larger companies need a Remotion company license.

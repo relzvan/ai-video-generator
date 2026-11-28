@@ -34,6 +34,19 @@ MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "50"))
 MAX_VIDEO_MB = int(os.getenv("MAX_VIDEO_MB", "2048"))
 MAX_PAGES = int(os.getenv("MAX_PAGES", "30"))
 
+# ---------- cloud / server operation ----------
+# A render that runs longer than this is stopped so one stuck job cannot block the queue.
+RENDER_TIMEOUT_MINUTES = float(os.getenv("RENDER_TIMEOUT_MINUTES", "90"))
+# Finished or failed videos older than this are deleted automatically (0 = keep forever).
+JOB_RETENTION_DAYS = float(os.getenv("JOB_RETENTION_DAYS", "0"))
+# Uploads are refused when the disk has less free space than this (protects a small cloud disk).
+MIN_FREE_DISK_MB = int(os.getenv("MIN_FREE_DISK_MB", "2048"))
+# Wrong passwords allowed per IP address within LOGIN_WINDOW_MINUTES before logins are refused.
+LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", "10"))
+LOGIN_WINDOW_MINUTES = float(os.getenv("LOGIN_WINDOW_MINUTES", "15"))
+# Browser login lasts this long (a cookie, so video players and download links work too).
+SESSION_DAYS = float(os.getenv("SESSION_DAYS", "30"))
+
 # Vertical 9:16 output
 VIDEO_WIDTH = 1080
 VIDEO_HEIGHT = 1920
