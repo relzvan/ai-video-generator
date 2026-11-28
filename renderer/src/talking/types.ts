@@ -1,4 +1,3 @@
-import type { StyleOverride } from "../themes";
 import type { MotionScene } from "../motion/types";
 import type { TemplateName, WordData } from "../types";
 
@@ -11,7 +10,6 @@ export type THProps = {
   fps: number;
   durationInFrames: number;
   template: TemplateName;
-  style?: StyleOverride | null;
   locale: string;
   /** Prepared speaker footage (9:16). null = placeholder (previews). */
   videoSrc: string | null;

@@ -60,8 +60,6 @@ pilih repository `ai-video-generator`. Berlaku untuk Codespace yang dibuat setel
 
 ## Catatan
 
-- Fitur **Styles dari video referensi** memakai model AI tambahan (3,3 GB) yang tidak dipasang
-  otomatis karena disk gratis kecil. Kalau mau memakainya, ketik di terminal: `ollama pull qwen3-vl:4b`
 - Upload video talking-head yang sangat besar bisa gagal lewat Codespaces. Kecilkan dulu videonya
   (misalnya 1080p, di bawah 500 MB).
 - Kalau Codespace dihapus, semua video di dalamnya ikut terhapus.

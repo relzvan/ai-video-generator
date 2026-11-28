@@ -409,7 +409,7 @@ def language_name(language: str | None) -> str:
     return {"id": "Indonesian", "en": "English", "ms": "Malay"}.get(language or "", "the same language as the narration")
 
 
-def plan_scenes(beats: list[dict], pdf_data: dict | None, language: str | None, style_hint: str = "") -> tuple[list[dict], str]:
+def plan_scenes(beats: list[dict], pdf_data: dict | None, language: str | None) -> tuple[list[dict], str]:
     """Returns (scenes aligned 1:1 with beats, planner name)."""
     n = len(beats)
     known = find_numbers(" ".join(b["text"] for b in beats) + " " + data_numbers_text(pdf_data))
@@ -425,8 +425,6 @@ def plan_scenes(beats: list[dict], pdf_data: dict | None, language: str | None, 
             data=data_as_prompt(pdf_data),
             beats="\n".join(f"{i + 1}. ({b['end'] - b['start']:.1f}s) {b['text'] or '(music)'}" for i, b in enumerate(beats)),
         )
-        if style_hint:
-            prompt += f"\nVISUAL STYLE PREFERENCE (from a reference video): {style_hint}\n"
         try:
             result = call_ollama(prompt, SCHEMA)
             for s in result.get("scenes", []):
@@ -662,7 +660,7 @@ def _balance_th(scenes: list[dict]) -> list[dict]:
     return scenes
 
 
-def plan_talking_head(beats: list[dict], pdf_data: dict | None, language: str | None, style_hint: str = "") -> tuple[list[dict], str]:
+def plan_talking_head(beats: list[dict], pdf_data: dict | None, language: str | None) -> tuple[list[dict], str]:
     """Returns (scenes with a layout per beat, planner name)."""
     n = len(beats)
     known = find_numbers(" ".join(b["text"] for b in beats) + " " + data_numbers_text(pdf_data))
@@ -677,8 +675,6 @@ def plan_talking_head(beats: list[dict], pdf_data: dict | None, language: str | 
             data=data_as_prompt(pdf_data),
             beats="\n".join(f"{i + 1}. ({b['end'] - b['start']:.1f}s) {b['text'] or '(silence)'}" for i, b in enumerate(beats)),
         )
-        if style_hint:
-            prompt += f"\nVISUAL STYLE PREFERENCE (from a reference video): {style_hint}\n"
         try:
             result = call_ollama(prompt, TH_SCHEMA)
             for s in result.get("scenes", []):

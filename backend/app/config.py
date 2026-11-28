@@ -26,8 +26,6 @@ WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE") or None  # None = auto-detect
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b")
-# Vision models tried in order for reference-style analysis (first installed one is used).
-VISION_MODELS = [m.strip() for m in os.getenv("VISION_MODELS", "qwen3-vl:4b,qwen2.5vl:3b,gemma3:4b").split(",") if m.strip()]
 
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "50"))
 # Talking-head footage straight from a phone is large.

@@ -21,7 +21,6 @@ services:
       APP_PASSWORD: ${APP_PASSWORD:?Set APP_PASSWORD in .env}
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
-      VISION_MODELS: ${VISION_MODELS:-qwen3-vl:4b,qwen2.5vl:3b,gemma3:4b}
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-}
       REMOTION_CONCURRENCY: ${REMOTION_CONCURRENCY:-2}
       RENDER_TIMEOUT_MINUTES: ${RENDER_TIMEOUT_MINUTES:-90}
@@ -56,7 +55,7 @@ services:
     restart: "no"
     environment:
       OLLAMA_HOST: http://ollama:11434
-      MODELS: ${OLLAMA_PULL:-qwen3:4b qwen3-vl:4b}
+      MODELS: ${OLLAMA_PULL:-qwen3:4b}
     entrypoint: ["sh", "-c", "for m in $$MODELS; do echo \"pulling $$m\"; ollama pull $$m || exit 1; done"]
     depends_on:
       ollama:

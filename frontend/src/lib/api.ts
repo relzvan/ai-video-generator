@@ -165,23 +165,7 @@ export type Proposal = {
   error?: string;
 };
 
-export type Style = {
-  id: string;
-  name: string;
-  status: JobStatus;
-  stage: string;
-  progress: number;
-  error: string | null;
-  created_at: number;
-  summary?: string;
-  palette?: string[];
-  colors?: { bg: string; accent: string; accent2: string; text: string; dark: boolean };
-  thumbnail_url?: string | null;
-  beat_seconds?: number;
-  vision_model?: string | null;
-};
-
-export type Health = { status: string; password_required: boolean; planner_ai: boolean; vision_ai: string | null };
+export type Health = { status: string; password_required: boolean; planner_ai: boolean };
 
 /** Empty in production (same origin); http://localhost:8000 during development. */
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
@@ -292,9 +276,6 @@ export const api = {
     request<Job>(`/api/jobs/${id}/versions`, pw, json({ scenes, template, captions, note })),
   restoreVersion: (pw: string, id: string, n: number) => request<Job>(`/api/jobs/${id}/versions/${n}/restore`, pw, { method: "POST" }),
 
-  listStyles: (pw: string) => request<Style[]>("/api/styles", pw),
-  createStyle: (pw: string, form: FormData, onProgress: (f: number) => void) => upload<Style>("/api/styles", pw, form, onProgress),
-  deleteStyle: (pw: string, id: string) => request<void>(`/api/styles/${id}`, pw, { method: "DELETE" }),
 };
 
 export const BUILT_IN: { id: BuiltInTemplate; name: string; desc: string; swatch: string }[] = [
@@ -303,8 +284,8 @@ export const BUILT_IN: { id: BuiltInTemplate; name: string; desc: string; swatch
   { id: "minimal", name: "Minimal", desc: "Light & elegant", swatch: "from-[#F4F1EA] via-[#E8E2D5] to-[#FF5A36]" },
 ];
 
-export const styleLabel = (template: string, styles: Style[]) => {
-  if (template.startsWith("style:")) return styles.find((s) => s.id === template.slice(6))?.name ?? "Custom style";
+export const styleLabel = (template: string) => {
+  if (template.startsWith("style:")) return "Custom style";
   return BUILT_IN.find((b) => b.id === template)?.name ?? template;
 };
 

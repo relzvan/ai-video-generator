@@ -66,6 +66,3 @@ def test_media_with_renderer_token(client):
     assert client.get(f"/media/{job_id}/video_v1.mp4?internal=wrong").status_code == 401
     assert client.get(f"/media/{job_id}/video_v1.mp4?internal={auth.INTERNAL_TOKEN}").status_code == 200
 
-
-def test_styles_media_is_protected(client):
-    assert client.get("/styles-media/anything.jpg").status_code == 401

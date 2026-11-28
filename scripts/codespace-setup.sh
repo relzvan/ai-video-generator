@@ -49,8 +49,6 @@ if ! curl -s -m 2 http://127.0.0.1:11434/api/version >/dev/null; then
   for _ in $(seq 1 30); do curl -s -m 2 http://127.0.0.1:11434/api/version >/dev/null && break; sleep 1; done
 fi
 ollama pull qwen3:4b
-# The vision model (reference styles, +3.3 GB) is optional because the free disk is small:
-#   ollama pull qwen3-vl:4b
 
 step "6/6 Settings and password"
 [ -f backend/.env ] || cp backend/.env.example backend/.env

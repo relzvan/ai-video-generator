@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   ACCENT_NAMES, api, fmtTime, LAYOUT_NAMES, mediaUrl, MOTIONS, SCENE_TYPE_NAMES, SPLIT_TYPES, styleLabel,
-  type Accent, type Job, type Layout, type Motion, type Plan, type Proposal, type Scene, type SceneType, type Style,
+  type Accent, type Job, type Layout, type Motion, type Plan, type Proposal, type Scene, type SceneType,
 } from "@/lib/api";
 import { ProgressBar } from "./JobList";
 import TourEditor from "./TourEditor";
@@ -290,7 +290,7 @@ function SceneEditor({ scene, index, beat, th, onChange }: { scene: Scene; index
   );
 }
 
-function EditScenes({ job, styles, password, onSaved }: { job: Job; styles: Style[]; password: string; onSaved: () => void }) {
+function EditScenes({ job, password, onSaved }: { job: Job; password: string; onSaved: () => void }) {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [template, setTemplate] = useState("");
@@ -333,7 +333,7 @@ function EditScenes({ job, styles, password, onSaved }: { job: Job; styles: Styl
       <div className="grid grid-cols-2 gap-3">
         <label className="text-xs text-muted">Style
           <select value={template} onChange={(e) => setTemplate(e.target.value)} className={`${input} mt-1`}>
-            {plan.templates.map((t) => <option key={t} value={t}>{styleLabel(t, styles)}</option>)}
+            {plan.templates.map((t) => <option key={t} value={t}>{styleLabel(t)}</option>)}
           </select>
         </label>
         <label className="flex items-end gap-2 pb-2 text-sm">
@@ -370,7 +370,7 @@ function EditScenes({ job, styles, password, onSaved }: { job: Job; styles: Styl
 
 // ---------- panel ----------
 
-export default function JobDetail({ job, styles, password, plannerAi, onClose, onChanged }: { job: Job; styles: Style[]; password: string; plannerAi: boolean; onClose: () => void; onChanged: () => void }) {
+export default function JobDetail({ job, password, plannerAi, onClose, onChanged }: { job: Job; password: string; plannerAi: boolean; onClose: () => void; onChanged: () => void }) {
   const [tab, setTab] = useState<"ask" | "edit">("ask");
   const [error, setError] = useState<string | null>(null);
   const working = job.status === "queued" || job.status === "processing";
@@ -404,7 +404,7 @@ export default function JobDetail({ job, styles, password, plannerAi, onClose, o
         <div className="mb-5 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold">{job.title}</h2>
-            <p className="text-xs text-muted">{isTour ? `Property tour · ${job.photos ?? 0} photos` : styleLabel(job.template, styles)} · version {job.current_version} of {job.versions?.length ?? 0}</p>
+            <p className="text-xs text-muted">{isTour ? `Property tour · ${job.photos ?? 0} photos` : styleLabel(job.template)} · version {job.current_version} of {job.versions?.length ?? 0}</p>
           </div>
           <button onClick={onClose} className="rounded-lg px-3 py-1 text-sm text-muted hover:bg-surface-2 hover:text-foreground">Close</button>
         </div>
@@ -483,7 +483,7 @@ export default function JobDetail({ job, styles, password, plannerAi, onClose, o
             {tab === "ask" ? (
               <AskAi job={job} password={password} plannerAi={plannerAi} onApplied={onChanged} />
             ) : (
-              <EditScenes job={job} styles={styles} password={password} onSaved={onChanged} />
+              <EditScenes job={job} password={password} onSaved={onChanged} />
             )}
             </>
             )}

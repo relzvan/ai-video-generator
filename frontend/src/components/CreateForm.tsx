@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, BUILT_IN, mediaUrl, type Job, type Style } from "@/lib/api";
+import { api, BUILT_IN, type Job } from "@/lib/api";
 import TourForm from "./TourForm";
 
 const MAX_MB = 50;
@@ -77,14 +77,10 @@ export function DropZone({
 
 export default function CreateForm({
   password,
-  styles,
   onCreated,
-  onManageStyles,
 }: {
   password: string;
-  styles: Style[];
   onCreated: (job: Job) => void;
-  onManageStyles: () => void;
 }) {
   const [mode, setMode] = useState<Mode>("voiceover");
   const [title, setTitle] = useState("");
@@ -102,7 +98,6 @@ export default function CreateForm({
     if (audioUrl) URL.revokeObjectURL(audioUrl);
   }, [audioUrl]);
 
-  const readyStyles = styles.filter((s) => s.status === "done");
   const main = mode === "talking_head" ? video : mode === "voiceover" ? audio : null;
 
   const pick = (kind: "pdf" | "audio" | "video") => (f: File | null) => {
@@ -240,12 +235,7 @@ export default function CreateForm({
         />
       </div>
 
-      <div className="mt-5 flex items-baseline justify-between">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted">Style</p>
-        <button type="button" onClick={onManageStyles} className="text-xs text-accent hover:underline">
-          + Style from a reference video
-        </button>
-      </div>
+      <p className="mt-5 text-xs font-medium uppercase tracking-wide text-muted">Style</p>
       <div className="mt-2 grid grid-cols-3 gap-2">
         {BUILT_IN.map((t) => (
           <button
@@ -260,32 +250,6 @@ export default function CreateForm({
             <p className="text-[11px] leading-tight text-muted">{t.desc}</p>
           </button>
         ))}
-        {readyStyles.map((s) => {
-          const id = `style:${s.id}`;
-          const thumb = mediaUrl(s.thumbnail_url);
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setTemplate(id)}
-              aria-pressed={template === id}
-              className={`rounded-xl border p-2 text-left transition ${template === id ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-line hover:border-muted"}`}
-            >
-              <div
-                className="relative aspect-[9/12] w-full overflow-hidden rounded-lg bg-cover bg-center"
-                style={{ backgroundImage: thumb ? `url(${thumb})` : undefined, backgroundColor: s.colors?.bg }}
-              >
-                <div className="absolute inset-x-0 bottom-0 flex h-3">
-                  {(s.palette ?? []).slice(0, 4).map((c) => (
-                    <span key={c} className="flex-1" style={{ background: c }} />
-                  ))}
-                </div>
-              </div>
-              <p className="mt-2 truncate text-sm font-medium">{s.name}</p>
-              <p className="text-[11px] leading-tight text-muted">From reference</p>
-            </button>
-          );
-        })}
       </div>
 
       <label className="mt-4 flex cursor-pointer items-center justify-between rounded-xl border border-line px-4 py-3">

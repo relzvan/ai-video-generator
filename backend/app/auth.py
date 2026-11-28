@@ -2,7 +2,7 @@
 
 When APP_PASSWORD is set:
 - API calls must send the header X-App-Password, or the session cookie set by /api/auth/check.
-- /media and /styles-media (videos, thumbnails, uploads) need the same, so a leaked link alone is not
+- /media (videos, thumbnails, uploads) need the same, so a leaked link alone is not
   enough. The cookie is what lets <video>, <img> and download links work, since they cannot send headers.
 - The headless renderer fetches job media with a per-process internal token in the URL.
 - Too many wrong passwords from one IP address are refused for a while.

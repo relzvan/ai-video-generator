@@ -101,7 +101,7 @@ sudo docker compose up -d
 | `REMOTION_CONCURRENCY` | jumlah core − 1 | Frame yang dirender bersamaan |
 | `RENDER_TIMEOUT_MINUTES` | `90` | Render yang lebih lama dari ini dihentikan |
 | `MIN_FREE_DISK_MB` | `2048` | Upload ditolak kalau sisa disk kurang dari ini |
-| `OLLAMA_PULL` | `qwen3:4b qwen3-vl:4b` | Model AI yang diunduh. Hapus `qwen3-vl:4b` kalau tidak memakai fitur Styles |
+| `OLLAMA_PULL` | `qwen3:4b` | Model AI yang diunduh |
 
 ## Perawatan
 

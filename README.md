@@ -53,25 +53,17 @@ Every render is a numbered version (`scenes_vN.json`, `video_vN.mp4`); any earli
 - **Edit scenes**: direct editing of type, text, numbers, chart data, icon, style and subtitles.
 Revisions re-render only (no transcription or planning), so they take about 2 minutes.
 
-## Styles from a reference video
-Upload a reference video on the Styles tab. `backend/app/services/style.py` measures colours
-(k-means), pacing (visual-change events, which catch graphics changing over one shot) and asks a
-local vision model (`qwen3-vl:4b`, one call on a 2×2 frame grid) about background, typography and
-elements. The result is a reusable style: renderer theme (colours, fonts, serif-italic accents,
-backdrop) + scene length + a hint for the scene planner. It imitates the look; it does not copy
-the reference's exact animations, footage or logos.
-
 ## Structure
 ```
 ai-video-generator/
 ├── frontend/        Next.js website (static export → frontend/out), English UI
 ├── backend/         FastAPI: /api (jobs), /media (job files), serves the website
 │   ├── app/auth.py    password, session cookie, protected media, login rate limit
-│   ├── app/services/  planner, revise, style, beats, numbers, pdf_data, transcribe, render, jobs
+│   ├── app/services/  planner, revise, beats, numbers, pdf_data, transcribe, render, jobs
 │   └── tests/         pytest (pip install -r requirements-dev.txt; python -m pytest)
 ├── renderer/        Remotion project (src/motion) + render.mjs called by the backend
 ├── scripts/         setup.ps1, start.ps1, make-share-zip.ps1
-├── storage/         jobs, styles and models at runtime (not in Git)
+├── storage/         jobs and models at runtime (not in Git)
 ├── Dockerfile       app container (any Docker host, x86-64/ARM64; also Hugging Face Spaces)
 ├── docker-compose.yml  app + local AI (Ollama) + optional HTTPS (Caddy)
 ├── deploy/          install-server.sh, Caddyfile, .env.example
