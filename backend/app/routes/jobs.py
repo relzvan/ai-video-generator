@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from app import auth
 from app.auth import require_password
 from app.config import APP_PASSWORD, MAX_UPLOAD_MB, MAX_VIDEO_MB, MIN_FREE_DISK_MB
-from app.services import jobs, revise, tour
+from app.services import broll, jobs, revise, tour
 
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
@@ -90,8 +90,15 @@ async def create_job(
     photos: list[UploadFile] | None = File(None),
     music: UploadFile | None = File(None),
     tour_options: str = Form(""),
+    remove_stumbles: bool = Form(True),
+    clean_audio: bool = Form(True),
+    music_track: str = Form("none"),
+    music_volume: float = Form(0.5),
+    photo_labels: str = Form(""),
 ):
-    """mode=voiceover needs `audio`; mode=talking_head needs `video` (the raw footage);
+    """mode=voiceover needs `audio`; mode=talking_head needs `video` (the raw footage), with optional
+    listing `photos` for B-roll (+ `photo_labels` = JSON list of short labels, one per photo),
+    `remove_stumbles`, `clean_audio`, `music_track` ("none" or "builtin:<track>") and `music_volume`;
     mode=property_tour needs `photos` (in upload order), optional `music`, and `tour_options`
     = JSON {"shots": [{photo, move, duration, intensity}], "settings": {...}}."""
     if mode == "property_tour":
@@ -108,6 +115,22 @@ async def create_job(
     if main is None or not main.filename:
         raise HTTPException(status_code=400, detail="Upload the talking-head video." if mode == "talking_head" else "Upload the voice-over.")
     ext = Path(main.filename).suffix.lower()
+    broll_photos = [p for p in (photos or []) if p.filename] if mode == "talking_head" else []
+    if len(broll_photos) > broll.MAX_PHOTOS:
+        raise HTTPException(status_code=400, detail=f"Upload at most {broll.MAX_PHOTOS} property photos.")
+    for p in broll_photos:
+        if Path(p.filename).suffix.lower() not in tour.IMAGE_EXTS:
+            raise HTTPException(status_code=400, detail=f"{p.filename}: photos must be JPG, PNG or WEBP.")
+    try:
+        labels = json.loads(photo_labels) if photo_labels.strip() else []
+        if not isinstance(labels, list):
+            raise ValueError
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid photo labels.") from exc
+    track = music_track if music_track == "none" or (
+        music_track.startswith("builtin:") and music_track[8:] in tour.music_tracks()) else None
+    if track is None:
+        raise HTTPException(status_code=400, detail="Unknown music track.")
     if mode == "talking_head" and ext not in VIDEO_EXTS:
         raise HTTPException(status_code=400, detail="The video must be MP4, MOV, M4V, WEBM or MKV.")
     if mode == "voiceover" and ext not in AUDIO_EXTS:
@@ -123,13 +146,28 @@ async def create_job(
             await save_upload(pdf, d / "input.pdf")
         if mode == "talking_head":
             await save_upload(main, d / f"input_video{ext}", MAX_VIDEO_MB)
+            for i, p in enumerate(broll_photos):
+                await save_upload(p, d / f"input_broll_{i}{Path(p.filename).suffix.lower()}")
         else:
             await save_upload(main, d / f"input_audio{ext}")
     except HTTPException:
         shutil.rmtree(d, ignore_errors=True)
         raise
     name = title.strip()[:120] or Path(main.filename).stem
-    return jobs.create_job(job_id, name, template, pdf.filename if pdf else "", main.filename, captions, mode, cut_silences, sfx)
+    th_options = None
+    if mode == "talking_head":
+        th_options = {
+            "remove_stumbles": remove_stumbles,
+            "clean_audio": clean_audio,
+            "music": track,
+            "music_volume": round(min(1.0, max(0.05, music_volume)), 2),
+            "broll": [{"input": f"input_broll_{i}{Path(p.filename).suffix.lower()}", "name": p.filename,
+                       "label": (str(labels[i]).strip()[:40] if i < len(labels) and str(labels[i]).strip()
+                                 else broll.label_from_filename(p.filename))}
+                      for i, p in enumerate(broll_photos)],
+        }
+    return jobs.create_job(job_id, name, template, pdf.filename if pdf else "", main.filename, captions, mode, cut_silences, sfx,
+                           th_options=th_options)
 
 
 MUSIC_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg"}
@@ -281,6 +319,8 @@ def get_plan(job_id: str):
         "look": data["look"],
         "templates": jobs.template_names(),
         "mode": data["mode"],
+        # B-roll photos of a talking-head video (for the scene editor's photo picker).
+        "photos": [{"url": f"/media/{job_id}/{p['file']}", "label": p.get("label", "")} for p in data["photos"]],
     }
 
 

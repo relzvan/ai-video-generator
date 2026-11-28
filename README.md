@@ -33,17 +33,30 @@ The website UI is in English. Three modes:
 5. **Output**: H.264/AAC MP4, BT.709, 30 fps. `storage/jobs/<id>/plan.json` shows the plan for each video.
 
 ## Talking-head mode
-Upload raw footage of someone talking to camera (`mode=talking_head`). The pipeline:
-1. Whisper transcribes the video's audio; optional pause removal keeps word spans
-   (`backend/app/services/cuts.py`) and remaps the word times.
-2. FFmpeg builds a working copy `proxy.mp4`: 1080×1920 centre crop, 30 fps, H.264 with short GOPs.
-3. `plan_talking_head` (planner.py) gives every ~4 s beat a layout: `speaker`, `speaker_icon`,
+Upload raw footage of someone talking to camera (`mode=talking_head`), optionally with up to 20 listing
+photos for B-roll (each with a short room label). The pipeline:
+1. Whisper transcribes the video's audio. `cuts.py` drops stumbles (fillers like "em/eh", stuttered
+   words, abandoned takes: a phrase that the next phrase starts again, so only the last take stays),
+   optionally removes pauses, and remaps the word times.
+2. `face.py` samples frames and finds the speaker's face (OpenCV Haar detector, optional dependency).
+3. FFmpeg builds a working copy `proxy.mp4`: 1080×1920, 30 fps, H.264 with short GOPs. Horizontal
+   footage is cropped around the face instead of the centre. Optional voice clean-up: high-pass,
+   FFT noise reduction and loudness normalisation to -14 LUFS.
+4. `plan_talking_head` (planner.py) gives every ~4 s beat a layout: `speaker`, `speaker_icon`,
    `speaker_stat`, `split` (graphic panel on top, speaker below) or `cutaway` (full-screen words),
    with code-side rules for rhythm (enough plain speaker beats, no back-to-back split/cutaway).
-4. Remotion `TalkingHead` composition (`renderer/src/talking/`): speaker layer with eased punch-ins and
-   split framing, reference-style word-by-word captions (serif-italic accents when the style has them),
-   white icon chips and number cards, and the motion-graphics scenes inside the split panel.
-Revisions and versions work the same way (layouts are editable). Upload limit: `MAX_VIDEO_MB` (2 GB).
+5. `broll.py` turns beats that name a room ("dapur", "kitchen", "kolam renang"…, Indonesian and
+   English) into `broll` beats showing the matching photo; unnamed photos go on beats about the
+   property in general. Budget: at most 45% of the video, never three in a row, hook and last beat
+   stay on the speaker.
+6. Remotion `TalkingHead` composition (`renderer/src/talking/`): speaker layer with eased punch-ins and
+   split framing, word-by-word captions placed away from the face, white icon chips and number cards,
+   B-roll photos with a slow camera move and room label, and an optional music bed that ducks under
+   the voice.
+7. `checks.py` writes a short report after each render (loudness, face framing, photos used,
+   stumbles removed, long pauses, length), shown under the video.
+Revisions and versions work the same way (layouts and B-roll photos are editable). Upload limit:
+`MAX_VIDEO_MB` (2 GB).
 
 ## Revisions & versions
 Every render is a numbered version (`scenes_vN.json`, `video_vN.mp4`); any earlier version can be restored.
@@ -68,7 +81,7 @@ ai-video-generator/
 ├── frontend/        Next.js website (static export → frontend/out), English UI
 ├── backend/         FastAPI: /api (jobs), /media (job files), serves the website
 │   ├── app/auth.py    password, session cookie, protected media, login rate limit
-│   ├── app/services/  planner, revise, brands, beats, numbers, pdf_data, transcribe, render, jobs
+│   ├── app/services/  planner, revise, brands, broll, cuts, face, checks, beats, numbers, pdf_data, transcribe, render, jobs
 │   └── tests/         pytest (pip install -r requirements-dev.txt; python -m pytest)
 ├── renderer/        Remotion project (src/motion) + render.mjs called by the backend
 ├── scripts/         setup.ps1, start.ps1, make-share-zip.ps1

@@ -95,15 +95,23 @@ def build_props(job_id: str, template: str, beats: list[dict], scenes: list[dict
 
 def build_th_props(job_id: str, template: str, beats: list[dict], scenes: list[dict], words: list[dict],
                    duration: float, language: str | None, show_captions: bool, brand: dict | None = None,
-                   face_y: float = 0.36, sfx: bool = True) -> dict:
+                   face_y: float = 0.36, sfx: bool = True, photos: list[dict] | None = None,
+                   music: dict | None = None) -> dict:
     """Props for the TalkingHead composition: same scenes/words as the voice-over mode plus the
     speaker footage (the prepared working copy) and a layout per scene."""
     props = build_props(job_id, template, beats, scenes, words, duration, language, show_captions, brand=brand, sfx=sfx)
     props.pop("audioSrc", None)
+    photos = photos or []
+    for sc in props["scenes"]:
+        # A B-roll beat whose photo is gone (or never existed) falls back to the speaker.
+        if sc.get("layout") == "broll" and not (isinstance(sc.get("photo"), int) and 0 <= sc["photo"] < len(photos)):
+            sc["layout"] = "speaker"
     props.update({
         "composition": "TalkingHead",
         "videoSrc": internal_media_url(job_id, "proxy.mp4"),
         "faceY": face_y,
+        "photos": photos,
+        "music": music,
     })
     return props
 

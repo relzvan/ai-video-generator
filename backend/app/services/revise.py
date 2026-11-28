@@ -21,13 +21,15 @@ TYPE_NAMES = {
 }
 LAYOUT_NAMES = {
     "speaker": "Speaker only", "speaker_icon": "Speaker + icon", "speaker_stat": "Speaker + number card",
-    "split": "Split screen", "cutaway": "Full-screen words",
+    "split": "Split screen", "cutaway": "Full-screen words", "broll": "Property photo",
 }
 
 TH_PROMPT_PART = """This is a TALKING-HEAD video: the speaker's footage is the base. Each scene also has a "layout":
 speaker (speaker + captions only), speaker_icon (speaker + icon chip: icon, short headline), speaker_stat (speaker + number card:
 value, prefix, suffix, short headline), split (graphic panel on top, speaker below: uses type + its fields), cutaway (full screen,
 the spoken words appear big one by one). Change "layout" when the user asks for a different kind of shot.
+Scenes with layout broll show a property photo full screen; leave them as they are unless the user asks to remove one
+(then set layout to speaker).
 """
 
 CHANGE_SCHEMA = {

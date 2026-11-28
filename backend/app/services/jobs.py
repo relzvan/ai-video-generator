@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 from app.config import JOB_RETENTION_DAYS, JOBS_DIR, MAX_PAGES
-from app.services import brands, cuts, depth, media, tour
+from app.services import brands, broll, checks, cuts, depth, face, media, tour
 from app.services.beats import make_beats
 from app.services.pdf_data import extract_data
 from app.services.planner import plan_scenes, plan_talking_head
@@ -42,12 +42,14 @@ STEPS = {
 # Talking-head mode (speaker footage).
 TH_STEPS = {
     "pdf": (1, 3, "Reading PDF data"),
-    "audio": (3, 6, "Reading the video's audio"),
-    "transcribe": (6, 22, "Listening to the speaker"),
-    "video": (22, 34, "Preparing the footage"),
+    "photos": (3, 5, "Preparing the property photos"),
+    "audio": (5, 7, "Reading the video's audio"),
+    "transcribe": (7, 22, "Listening to the speaker"),
+    "video": (22, 34, "Framing & cleaning the footage"),
     "plan": (34, 44, "AI is planning the edit"),
-    "render": (44, 98, "Editing & animating"),
-    "finish": (98, 100, "Finishing"),
+    "render": (44, 96, "Editing & animating"),
+    "check": (96, 99, "Checking the result"),
+    "finish": (99, 100, "Finishing"),
 }
 TH_BEAT_SECONDS = 4.0
 
@@ -106,7 +108,8 @@ def template_labels() -> dict[str, str]:
 # ---------- public API ----------
 
 def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name: str, captions: bool = True,
-               mode: str = "voiceover", cut_silences: bool = True, sfx: bool = True, tour_input: dict | None = None) -> dict:
+               mode: str = "voiceover", cut_silences: bool = True, sfx: bool = True, tour_input: dict | None = None,
+               th_options: dict | None = None) -> dict:
     """mode: "voiceover" (audio → motion graphics), "talking_head" (speaker footage + overlays) or
     "property_tour" (listing photos → cinematic tour; tour_input = {photos, shots, settings}).
     For talking-head jobs audio_name is the uploaded video's file name."""
@@ -141,6 +144,9 @@ def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name
     if tour_input is not None:
         job["tour_input"] = tour_input
         job["photos"] = len(tour_input["photos"])
+    if th_options is not None:
+        job["th_options"] = th_options
+        job["photos"] = len(th_options["broll"])
     with _lock:
         _jobs[job_id] = job
         _save(job)
@@ -198,6 +204,7 @@ def plan_data(job_id: str) -> dict:
         "look": {"template": current["template"], "captions": current["captions"]},
         "language": job.get("language"),
         "mode": job.get("mode", "voiceover"),
+        "photos": plan.get("photos") or [],
     }
 
 
@@ -254,10 +261,19 @@ def _render_version(job_id: str, scenes: list[dict], template: str, captions: bo
     words = json.loads((d / "transcript.json").read_text(encoding="utf-8"))
     number = max([v["number"] for v in job["versions"]], default=0) + 1
     write_json({"scenes": scenes, "template": template, "captions": captions, "note": note}, d / f"scenes_v{number}.json")
-    builder = build_th_props if job.get("mode") == "talking_head" else build_props
     base, brand = brands.render_look(template)
-    props = builder(job_id, base, plan["beats"], scenes, words, job["duration_seconds"], job.get("language"),
-                    captions, brand=brand, sfx=job.get("sfx", True))
+    th = job.get("mode") == "talking_head"
+    if th:
+        opts = job.get("th_options") or {}
+        music = {"src": opts["music"], "volume": opts.get("music_volume", 0.5)} if opts.get("music", "none") != "none" else None
+        photos = [{"src": internal_media_url(job_id, p["file"]), "aspect": round(p["width"] / max(1, p["height"]), 4),
+                   "label": p.get("label", "")} for p in plan.get("photos") or []]
+        props = build_th_props(job_id, base, plan["beats"], scenes, words, job["duration_seconds"], job.get("language"),
+                               captions, brand=brand, face_y=plan.get("face_y", 0.36), sfx=job.get("sfx", True),
+                               photos=photos, music=music)
+    else:
+        props = build_props(job_id, base, plan["beats"], scenes, words, job["duration_seconds"], job.get("language"),
+                            captions, brand=brand, sfx=job.get("sfx", True))
     write_json(props, d / f"props_v{number}.json")
     out = d / f"video_v{number}.mp4"
     out.unlink(missing_ok=True)
@@ -269,11 +285,19 @@ def _render_version(job_id: str, scenes: list[dict], template: str, captions: bo
         thumb_url = f"/media/{job_id}/thumb_v{number}.jpg"
     except Exception:  # noqa: BLE001 - optional
         pass
+    report = None
+    if th:
+        _update(job_id, stage="Checking the result")
+        try:
+            report = checks.run(out, plan, scenes, words, job["duration_seconds"], job)
+        except Exception:  # noqa: BLE001 - the report is a bonus, never a failure
+            log.exception("Checks failed for %s", job_id)
     version = {"number": number, "created_at": time.time(), "note": note, "template": template, "captions": captions,
-               "video_url": f"/media/{job_id}/video_v{number}.mp4", "thumbnail_url": thumb_url, "scenes": len(scenes)}
+               "video_url": f"/media/{job_id}/video_v{number}.mp4", "thumbnail_url": thumb_url, "scenes": len(scenes),
+               "checks": report}
     _update(job_id, status="done", stage="Ready", progress=100, versions=job["versions"] + [version], current_version=number,
             video_url=version["video_url"], thumbnail_url=thumb_url, template=template, captions=captions,
-            scenes=len(scenes), pending_render=None)
+            scenes=len(scenes), pending_render=None, checks=report)
 
 
 def _process_talking_head(job_id: str) -> None:
@@ -283,6 +307,15 @@ def _process_talking_head(job_id: str) -> None:
 
     step("pdf")
     pdf_data = extract_data(d / "input.pdf", MAX_PAGES) if (d / "input.pdf").exists() else None
+    opts = job.get("th_options") or {}
+
+    step("photos")
+    photos = []
+    for i, ph in enumerate(opts.get("broll") or []):
+        width, height = tour.prepare_photo(d / ph["input"], d / f"broll_{i}.jpg")
+        photos.append({"file": f"broll_{i}.jpg", "width": width, "height": height, "label": ph.get("label", ""),
+                       "name": ph.get("name", "")})
+        step("photos", (i + 1) / len(opts["broll"]))
 
     step("audio")
     src = next(d.glob("input_video.*"))
@@ -298,8 +331,11 @@ def _process_talking_head(job_id: str) -> None:
     _update(job_id, language=language)
 
     step("video")
-    keep = cuts.keep_intervals(words, info["duration"]) if job.get("cut_silences", True) else None
-    media.make_proxy(src, d / "proxy.mp4", keep, lambda f: step("video", f))
+    found = face.detect(src, info["width"], info["height"], info["duration"])
+    keep, words, dropped = cuts.cut_plan(words, info["duration"], job.get("cut_silences", True),
+                                         opts.get("remove_stumbles", False))
+    media.make_proxy(src, d / "proxy.mp4", keep, lambda f: step("video", f),
+                     crop_x=face.crop_x(found, info["width"], info["height"]), clean_voice=opts.get("clean_audio", False))
     if keep:
         words = cuts.remap_words(words, keep)
     duration = media.audio_duration(d / "proxy.mp4")
@@ -309,7 +345,10 @@ def _process_talking_head(job_id: str) -> None:
     step("plan")
     beats = make_beats(words, duration, target=TH_BEAT_SECONDS)
     scenes, planner = plan_talking_head(beats, pdf_data, language)
-    write_json({"planner": planner, "beats": beats, "scenes": scenes, "pdf_data": pdf_data, "cuts": keep}, d / "plan.json")
+    scenes = broll.assign(scenes, beats, photos)
+    write_json({"planner": planner, "beats": beats, "scenes": scenes, "pdf_data": pdf_data, "cuts": keep, "photos": photos,
+                "face": found, "face_y": face.face_y_in_frame(found, info["width"], info["height"]),
+                "stumbles_removed": dropped}, d / "plan.json")
     _update(job_id, scenes=len(scenes), planner=planner)
 
     step("render")

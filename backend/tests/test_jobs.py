@@ -77,3 +77,29 @@ def test_cleanup_deletes_only_old_finished_jobs():
     assert jobs.get_job(new_id) and jobs.get_job(busy_id)
     assert jobs.cleanup_old_jobs(0) == []
     json.dumps(jobs.list_jobs())
+
+
+def test_talking_head_with_broll_and_options(signed_in):
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), (200, 100, 50)).save(buf, "JPEG")
+    files = [("video", ("clip.mp4", b"fakevideo")),
+             ("photos", ("dapur_1.jpg", buf.getvalue())), ("photos", ("IMG_0001.jpg", buf.getvalue()))]
+    data = {"mode": "talking_head", "photo_labels": '["", "Kolam renang"]', "remove_stumbles": "true",
+            "clean_audio": "false", "music_track": "none", "music_volume": "3"}
+    r = signed_in.post("/api/jobs", data=data, files=files)
+    assert r.status_code == 201, r.text
+    job = jobs.get_job(r.json()["id"])
+    opts = job["th_options"]
+    assert [p["label"] for p in opts["broll"]] == ["Dapur", "Kolam renang"]
+    assert opts["remove_stumbles"] and not opts["clean_audio"] and opts["music_volume"] == 1.0
+    assert (jobs.job_dir(job["id"]) / opts["broll"][1]["input"]).exists()
+
+
+def test_talking_head_rejects_unknown_music(signed_in):
+    r = signed_in.post("/api/jobs", data={"mode": "talking_head", "music_track": "builtin:nope"},
+                       files={"video": ("clip.mp4", b"x")})
+    assert r.status_code == 400

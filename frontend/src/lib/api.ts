@@ -9,7 +9,11 @@ export type Version = {
   video_url: string;
   thumbnail_url: string | null;
   scenes: number;
+  checks?: Check[] | null;
 };
+
+/** One line of the automatic check report after a talking-head render. */
+export type Check = { level: "ok" | "warn"; text: string };
 
 export type Job = {
   id: string;
@@ -35,6 +39,8 @@ export type Job = {
   /** Property tours: number of photos and the rendered formats of the current version. */
   photos?: number;
   outputs?: Partial<Record<TourFormat, string>> | null;
+  /** Talking head: automatic check report of the current version. */
+  checks?: Check[] | null;
 };
 
 // ---------- property tour ----------
@@ -124,6 +130,14 @@ export type Scene = {
   accents?: Accent[];
   /** Talking-head videos only. */
   layout?: Layout;
+  /** layout "broll": index into Plan.photos, and the camera move over the photo. */
+  photo?: number;
+  move?: BrollMove;
+};
+
+export type BrollMove = "push_in" | "pull_out" | "pan_left" | "pan_right" | "tilt_up" | "tilt_down";
+export const BROLL_MOVES: Record<BrollMove, string> = {
+  push_in: "Push in", pull_out: "Pull out", pan_left: "Pan left", pan_right: "Pan right", tilt_up: "Tilt up", tilt_down: "Tilt down",
 };
 
 export type Motion = "rise" | "slide" | "zoom" | "reveal" | "blur";
@@ -134,7 +148,7 @@ export const MOTIONS: Motion[] = ["rise", "slide", "zoom", "reveal", "blur"];
 
 export const ACCENT_NAMES: Record<Accent["kind"], string> = { icon: "Icon chip", word: "Word sticker", number: "Number badge" };
 
-export type Layout = "speaker" | "speaker_icon" | "speaker_stat" | "split" | "cutaway";
+export type Layout = "speaker" | "speaker_icon" | "speaker_stat" | "split" | "cutaway" | "broll";
 
 export const LAYOUT_NAMES: Record<Layout, string> = {
   speaker: "Speaker only",
@@ -142,6 +156,7 @@ export const LAYOUT_NAMES: Record<Layout, string> = {
   speaker_stat: "Speaker + number card",
   split: "Split screen (graphic on top)",
   cutaway: "Full-screen words",
+  broll: "Property photo (B-roll)",
 };
 
 /** Graphic types that fit in the split-screen panel. */
@@ -153,6 +168,8 @@ export type Plan = {
   look: { template: string; captions: boolean };
   templates: string[];
   mode?: "voiceover" | "talking_head";
+  /** Talking head: the listing photos available as B-roll. */
+  photos?: { url: string; label: string }[];
 };
 
 export type Proposal = {

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Brand, type BrandInput, type Job } from "@/lib/api";
 import BrandEditor, { BrandPreview, useGoogleFonts } from "./BrandEditor";
+import { appendExtras, BrollPicker, DEFAULT_EXTRAS, THAudioOptions, type THExtras } from "./TalkingHeadExtras";
 import TourForm from "./TourForm";
 
 const MAX_MB = 50;
@@ -104,6 +105,7 @@ export default function CreateForm({
   useGoogleFonts(brands.map((b) => b.title_font));
   const [captions, setCaptions] = useState(true);
   const [cutSilences, setCutSilences] = useState(true);
+  const [extras, setExtras] = useState<THExtras>(DEFAULT_EXTRAS);
   const [sfx, setSfx] = useState(true);
   const [upload, setUpload] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +144,7 @@ export default function CreateForm({
     form.append("sfx", String(sfx));
     if (pdf) form.append("pdf", pdf);
     form.append(mode === "talking_head" ? "video" : "audio", main);
+    if (mode === "talking_head") appendExtras(form, extras);
     try {
       const job = await api.createJob(password, form, setUpload);
       onCreated(job);
@@ -149,6 +152,7 @@ export default function CreateForm({
       setPdf(null);
       setAudio(null);
       setVideo(null);
+      setExtras((x) => ({ ...x, photos: [] }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -187,7 +191,7 @@ export default function CreateForm({
       <p className="mt-3 text-sm text-muted">
         {mode === "voiceover"
           ? "AI plans motion graphics and charts from what is said. The PDF is optional and only supplies numbers."
-          : "Upload the raw footage of someone talking to camera. AI edits it: captions, zooms, icons, number cards, split screens and full-screen words, in the style you pick."}
+          : "Upload the raw footage of someone talking to camera. AI edits it: captions, zooms, icons, number cards, property photos as B-roll and music, in your brand kit."}
       </p>
 
       <label className="mt-5 block text-xs font-medium uppercase tracking-wide text-muted" htmlFor="title">Title</label>
@@ -247,6 +251,7 @@ export default function CreateForm({
             </svg>
           }
         />
+        {mode === "talking_head" && <BrollPicker value={extras.photos} onChange={(photos) => setExtras((x) => ({ ...x, photos }))} onError={setError} />}
       </div>
 
       <div className="mt-5 flex items-baseline justify-between">
@@ -341,6 +346,7 @@ export default function CreateForm({
           <input type="checkbox" checked={cutSilences} onChange={(e) => setCutSilences(e.target.checked)} className="size-5 accent-[var(--accent)]" />
         </label>
       )}
+      {mode === "talking_head" && <THAudioOptions value={extras} onChange={setExtras} password={password} />}
 
       {error && <p className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
 

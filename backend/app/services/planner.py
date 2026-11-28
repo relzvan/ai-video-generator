@@ -478,6 +478,8 @@ def _auto_accents(scenes: list[dict], beats: list[dict], eligible, gap: int = 1)
 # ======================================================================================
 
 TH_LAYOUTS = ["speaker", "speaker_icon", "speaker_stat", "split", "cutaway"]
+# B-roll (a listing photo) is placed by app/services/broll.py, not by the AI planner.
+BROLL_MOVES = ["push_in", "pull_out", "pan_left", "pan_right", "tilt_up", "tilt_down"]
 TH_GRAPHIC_TYPES = ["stat", "bar_chart", "line_chart", "donut", "comparison", "list", "icon", "kinetic"]
 
 TH_SCHEMA = {
@@ -547,6 +549,12 @@ def _rule_th(i: int, n: int, beat: dict) -> dict:
 
 def validate_th(raw: dict, beat: dict, known: list[float], i: int, n: int, others: list[float], strict: bool = True) -> dict:
     """Cleans one talking-head scene (layout + optional graphic)."""
+    if raw.get("layout") == "broll" and isinstance(raw.get("photo"), int) and raw["photo"] >= 0:
+        # Property photo shown full screen (set by broll.assign or chosen in the scene editor).
+        scene = _validate({**raw, "type": "kinetic"}, beat, known + find_numbers(beat["text"]), i, n, others, strict=False)
+        move = raw.get("move") if raw.get("move") in BROLL_MOVES else "push_in"
+        scene.update(layout="broll", photo=raw["photo"], move=move, accents=[])
+        return scene
     layout = raw.get("layout") if raw.get("layout") in TH_LAYOUTS else "speaker"
     here = find_numbers(beat["text"])
     if strict and _many_numbers(beat["text"]) and (layout == "speaker_stat" or (layout == "split" and raw.get("type") in ("stat", "donut"))):

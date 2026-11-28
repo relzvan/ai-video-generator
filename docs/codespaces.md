@@ -42,6 +42,16 @@ Kalau website tidak terbuka, ketik di terminal Codespace lalu tekan Enter:
 bash scripts/codespace-start.sh
 ```
 
+## Memperbarui ke versi terbaru
+
+Setelah ada perubahan kode baru di GitHub, ketik di terminal Codespace:
+```bash
+git pull
+bash scripts/codespace-start.sh
+```
+Skrip start otomatis memasang paket baru dan membangun ulang website kalau kodenya berubah
+(1–3 menit), lalu menyalakan website lagi.
+
 ## Pengaturan yang disarankan
 
 Buka https://github.com/settings/codespaces:

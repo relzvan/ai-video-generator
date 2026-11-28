@@ -12,6 +12,21 @@ if [ ! -x "$ROOT/backend/.venv/bin/python" ]; then
   exit 0
 fi
 
+# After "git pull": bring the Python packages and the website up to date. Runs only when the code
+# changed since the last start (takes 1-3 minutes then; otherwise nothing happens).
+STAMP="$ROOT/storage/.built-commit"
+COMMIT=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)
+if [ "$(cat "$STAMP" 2>/dev/null)" != "$COMMIT" ]; then
+  echo "New code found: updating packages and rebuilding the website (1-3 minutes)..."
+  if "$ROOT/backend/.venv/bin/python" -m pip install -q -r "$ROOT/backend/requirements.txt" \
+    && (cd "$ROOT/renderer" && npm ci --no-audit --no-fund --loglevel=error) \
+    && (cd "$ROOT/frontend" && npm ci --no-audit --no-fund --loglevel=error && npm run build >"$LOGS/frontend-build.log" 2>&1); then
+    echo "$COMMIT" > "$STAMP"
+  else
+    echo "  [!] Updating failed; see $LOGS/frontend-build.log. The previous version keeps running."
+  fi
+fi
+
 if command -v ollama >/dev/null 2>&1 && ! curl -s -m 2 http://127.0.0.1:11434/api/version >/dev/null; then
   setsid nohup ollama serve >"$LOGS/ollama.log" 2>&1 < /dev/null &
 fi

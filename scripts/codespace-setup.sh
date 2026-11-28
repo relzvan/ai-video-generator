@@ -36,6 +36,7 @@ step "3/6 Video renderer and website"
 (cd renderer && npm ci --no-audit --no-fund --loglevel=error)
 (cd renderer && node -e "import('@remotion/renderer').then(m => m.ensureBrowser())")
 (cd frontend && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null)
+git rev-parse HEAD > storage/.built-commit 2>/dev/null || true
 
 step "4/6 Speech-to-text model (Whisper) and depth model (property tours)"
 backend/.venv/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='$ROOT/storage/models')"
