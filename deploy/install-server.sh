@@ -43,7 +43,7 @@ fi
 if [ ! -f .env ]; then
   say "Creating settings (.env)"
   cp deploy/.env.example .env
-  PW=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)
+  PW=$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(16)))' 2>/dev/null || openssl rand -hex 8)
   sed -i "s/^APP_PASSWORD=.*/APP_PASSWORD=$PW/" .env
   CORES=$(nproc)
   echo "REMOTION_CONCURRENCY=$(( CORES > 2 ? CORES - 1 : 1 ))" >> .env

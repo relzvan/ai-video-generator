@@ -53,16 +53,17 @@ ollama pull qwen3:4b
 #   ollama pull qwen3-vl:4b
 
 step "6/6 Settings and password"
-if [ ! -f backend/.env ]; then
-  cp backend/.env.example backend/.env
+[ -f backend/.env ] || cp backend/.env.example backend/.env
+if ! grep -qE '^APP_PASSWORD=.+' backend/.env; then
   # A Codespaces secret named APP_PASSWORD wins; otherwise a random password is generated.
-  PW="${APP_PASSWORD:-$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 12)}"
-  sed -i "s/^APP_PASSWORD=.*/APP_PASSWORD=$PW/" backend/.env
-  cat >> backend/.env <<CONF
-WHISPER_LANGUAGE=id
-REMOTION_CONCURRENCY=3
-JOB_RETENTION_DAYS=14
-MIN_FREE_DISK_MB=1500
-CONF
+  PW="${APP_PASSWORD:-$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12)))')}"
+  if grep -q '^APP_PASSWORD=' backend/.env; then
+    sed -i "s/^APP_PASSWORD=.*/APP_PASSWORD=$PW/" backend/.env
+  else
+    echo "APP_PASSWORD=$PW" >> backend/.env
+  fi
 fi
+for kv in WHISPER_LANGUAGE=id REMOTION_CONCURRENCY=3 JOB_RETENTION_DAYS=14 MIN_FREE_DISK_MB=1500; do
+  grep -q "^${kv%%=*}=" backend/.env || echo "$kv" >> backend/.env
+done
 printf '\n\033[32mSetup finished. The website starts automatically.\033[0m\n'
