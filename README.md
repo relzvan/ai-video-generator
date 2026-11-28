@@ -72,6 +72,7 @@ ai-video-generator/
 ├── Dockerfile       app container (any Docker host, x86-64/ARM64; also Hugging Face Spaces)
 ├── docker-compose.yml  app + local AI (Ollama) + optional HTTPS (Caddy)
 ├── deploy/          install-server.sh, Caddyfile, .env.example
+├── .devcontainer/   GitHub Codespaces (scripts/codespace-setup.sh, codespace-start.sh)
 └── docs/            deploy notes (deploy-cloud.md = own cloud server)
 ```
 
@@ -123,6 +124,12 @@ renderer reads job media with a per-process internal token.
 Use **`Windows - 3 Start Website (online link).bat`** or **`Mac - 3 Start Website (online link).command`**. It starts the server and a free Cloudflare quick tunnel,
 then shows the public `https://….trycloudflare.com` link and the password (from `backend/.env`).
 The site is online while that window stays open; the link changes on every start.
+
+## Online without your own computer (GitHub Codespaces, free)
+Code → Codespaces → New with options → 4-core → Create. Setup runs by itself (15–25 minutes, once);
+the website link and password then appear in the terminal and in `LINK-WEBSITE.txt`.
+Free quota is about 30 hours/month on 4 cores, and the codespace stops when idle.
+Step-by-step guide (in Indonesian): [docs/codespaces.md](docs/codespaces.md).
 
 ## Deploy to a cloud server
 Everything (website, API, Whisper, Remotion, FFmpeg and the local AI via Ollama) runs on one server

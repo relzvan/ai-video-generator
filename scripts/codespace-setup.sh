@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# One-time setup inside GitHub Codespaces (runs automatically when the codespace is created).
+# Safe to run again: bash scripts/codespace-setup.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+LOGS="$ROOT/storage/logs"
+mkdir -p "$LOGS" storage/models
+step() { printf '\n\033[36m== %s\033[0m\n' "$1"; }
+
+step "1/6 System tools (FFmpeg + libraries for headless Chrome)"
+sudo apt-get update -qq
+sudo apt-get install -y -qq --no-install-recommends \
+  ffmpeg zstd libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 \
+  libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 \
+  libcairo2 fonts-liberation fonts-noto-color-emoji >/dev/null
+
+step "2/6 Python packages"
+[ -x backend/.venv/bin/python ] || python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -q --upgrade pip
+backend/.venv/bin/python -m pip install -q -r backend/requirements.txt
+
+step "3/6 Video renderer and website"
+(cd renderer && npm ci --no-audit --no-fund --loglevel=error)
+(cd renderer && node -e "import('@remotion/renderer').then(m => m.ensureBrowser())")
+(cd frontend && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null)
+
+step "4/6 Speech-to-text model (Whisper)"
+backend/.venv/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='$ROOT/storage/models')"
+
+step "5/6 Local AI (Ollama) and the scene-planning model (about 2.5 GB)"
+command -v ollama >/dev/null 2>&1 || curl -fsSL https://ollama.com/install.sh | sh
+if ! curl -s -m 2 http://127.0.0.1:11434/api/version >/dev/null; then
+  setsid nohup ollama serve >"$LOGS/ollama.log" 2>&1 < /dev/null &
+  for _ in $(seq 1 30); do curl -s -m 2 http://127.0.0.1:11434/api/version >/dev/null && break; sleep 1; done
+fi
+ollama pull qwen3:4b
+# The vision model (reference styles, +3.3 GB) is optional because the free disk is small:
+#   ollama pull qwen3-vl:4b
+
+step "6/6 Settings and password"
+if [ ! -f backend/.env ]; then
+  cp backend/.env.example backend/.env
+  # A Codespaces secret named APP_PASSWORD wins; otherwise a random password is generated.
+  PW="${APP_PASSWORD:-$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 12)}"
+  sed -i "s/^APP_PASSWORD=.*/APP_PASSWORD=$PW/" backend/.env
+  cat >> backend/.env <<CONF
+WHISPER_LANGUAGE=id
+REMOTION_CONCURRENCY=3
+JOB_RETENTION_DAYS=14
+MIN_FREE_DISK_MB=1500
+CONF
+fi
+printf '\n\033[32mSetup finished. The website starts automatically.\033[0m\n'
