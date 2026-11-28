@@ -94,6 +94,17 @@ cd backend
 Open http://localhost:8000. For frontend development with hot reload, also run `npm run dev` in `frontend/`
 (it talks to the API on port 8000) and open http://localhost:3000.
 
+## Run in GitHub Codespaces (Linux, in the browser)
+On GitHub: **Code → Codespaces → Create codespace on main**. The first start installs everything
+(`scripts/setup-linux.sh`, about 10–15 minutes), then the website starts on port 8000 and opens in a new tab
+(or open it from the **Ports** tab). Ollama is not installed there, so scenes use the rule-based planner.
+- Start / restart the website: `bash scripts/start-linux.sh` (stop: `--stop`). Logs: `storage/logs/server.log`.
+- To show the demo to others: set `APP_PASSWORD` in `backend/.env`, restart, then **Ports → port 8000 →
+  Port Visibility → Public**.
+- A Codespace stops after about 30 idle minutes; reopen it and the website starts again automatically.
+
+The same two scripts work on any Debian/Ubuntu server.
+
 ## Settings (environment variables)
 | Variable | Default | Meaning |
 |---|---|---|
