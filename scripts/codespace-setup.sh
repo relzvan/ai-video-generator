@@ -10,10 +10,18 @@ step() { printf '\n\033[36m== %s\033[0m\n' "$1"; }
 
 step "1/6 System tools (FFmpeg + libraries for headless Chrome)"
 sudo apt-get update -qq
-sudo apt-get install -y -qq --no-install-recommends \
-  ffmpeg zstd libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 \
-  libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 \
-  libcairo2 fonts-liberation fonts-noto-color-emoji >/dev/null
+# Package names differ between Debian/Ubuntu releases (Ubuntu 24.04 adds a "t64" suffix to some),
+# so each library is installed under whichever name this system has.
+PKGS="ffmpeg zstd curl libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0
+  libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2
+  fonts-liberation fonts-noto-color-emoji"
+WANT=""
+for p in $PKGS; do
+  if apt-cache show "${p}t64" >/dev/null 2>&1; then WANT="$WANT ${p}t64"
+  elif apt-cache show "$p" >/dev/null 2>&1; then WANT="$WANT $p"
+  else echo "  (skipping $p: not available here)"; fi
+done
+sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $WANT >/dev/null
 
 step "2/6 Python packages"
 [ -x backend/.venv/bin/python ] || python3 -m venv backend/.venv
