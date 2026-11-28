@@ -2,14 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, BUILT_IN, mediaUrl, type Job, type Style } from "@/lib/api";
+import TourForm from "./TourForm";
 
 const MAX_MB = 50;
 const MAX_VIDEO_MB = 2048;
 
-type Mode = "voiceover" | "talking_head";
+type Mode = "voiceover" | "talking_head" | "property_tour";
 const MODES: { id: Mode; name: string; desc: string }[] = [
   { id: "voiceover", name: "Voice-over", desc: "Audio (+ PDF) → motion graphics" },
   { id: "talking_head", name: "Talking head", desc: "Raw footage → edited video" },
+  { id: "property_tour", name: "Property tour", desc: "Photos → cinematic tour" },
 ];
 
 export function DropZone({
@@ -101,7 +103,7 @@ export default function CreateForm({
   }, [audioUrl]);
 
   const readyStyles = styles.filter((s) => s.status === "done");
-  const main = mode === "talking_head" ? video : audio;
+  const main = mode === "talking_head" ? video : mode === "voiceover" ? audio : null;
 
   const pick = (kind: "pdf" | "audio" | "video") => (f: File | null) => {
     setError(null);
@@ -148,10 +150,10 @@ export default function CreateForm({
   const uploading = upload !== null;
 
   return (
-    <form onSubmit={submit} className="h-fit rounded-2xl border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-6">
+    <div className="h-fit rounded-2xl border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-6">
       <h2 className="text-base font-semibold">New video</h2>
 
-      <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface-2 p-1 text-sm" role="tablist" aria-label="Video type">
+      <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface-2 p-1 text-sm" role="tablist" aria-label="Video type">
         {MODES.map((m) => (
           <button
             key={m.id}
@@ -164,11 +166,15 @@ export default function CreateForm({
             }}
             className={`rounded-lg px-2 py-2 text-left transition ${mode === m.id ? "bg-accent text-white" : "text-muted hover:text-foreground"}`}
           >
-            <span className="block font-semibold">{m.name}</span>
+            <span className="block font-semibold leading-tight">{m.name}</span>
             <span className={`block text-[11px] leading-tight ${mode === m.id ? "text-white/80" : "text-muted"}`}>{m.desc}</span>
           </button>
         ))}
       </div>
+      {mode === "property_tour" ? (
+        <TourForm password={password} onCreated={onCreated} />
+      ) : (
+      <form onSubmit={submit}>
       <p className="mt-3 text-sm text-muted">
         {mode === "voiceover"
           ? "AI plans motion graphics and charts from what is said. The PDF is optional and only supplies numbers."
@@ -315,6 +321,8 @@ export default function CreateForm({
         {uploading ? `Uploading… ${Math.round((upload ?? 0) * 100)}%` : "Generate video"}
       </button>
       {!uploading && !main && <p className="mt-2 text-center text-xs text-muted">{mode === "talking_head" ? "Choose the talking-head video first." : "Choose a voice-over first."}</p>}
-    </form>
+      </form>
+      )}
+    </div>
   );
 }

@@ -48,6 +48,8 @@ RUN pip install --user -r backend/requirements.txt
 ENV MODELS_DIR=$APP_DIR/models \
     WHISPER_MODEL=small
 RUN python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='$MODELS_DIR')"
+# Depth model for property tours (MiDaS v2.1 small, MIT licence, 66 MB).
+RUN python -c "import urllib.request; urllib.request.urlretrieve('https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx', '$MODELS_DIR/midas-small.onnx')"
 
 # Remotion dependencies + headless Chrome.
 COPY --chown=user renderer/package.json renderer/package-lock.json renderer/

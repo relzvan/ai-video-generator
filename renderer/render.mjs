@@ -65,7 +65,12 @@ try {
     await ensureBrowser();
     browserExecutable = shortChrome();
   }
-  const composition = await selectComposition({ serveUrl, id: inputProps.composition || "MotionVideo", inputProps, browserExecutable });
+  // The property tour draws photos with WebGL: use the software GL that works on servers without a GPU,
+  // and let the canvas read job media served from the API's own address.
+  const chromiumOptions = inputProps.composition === "PropertyTour"
+    ? { gl: process.env.REMOTION_GL || "swangle", disableWebSecurity: true }
+    : {};
+  const composition = await selectComposition({ serveUrl, id: inputProps.composition || "MotionVideo", inputProps, browserExecutable, chromiumOptions });
   say("STAGE rendering");
   let last = -1;
   await renderMedia({
@@ -73,6 +78,7 @@ try {
     serveUrl,
     inputProps,
     browserExecutable,
+    chromiumOptions,
     codec: "h264",
     audioCodec: "aac",
     pixelFormat: "yuv420p",

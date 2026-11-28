@@ -10,12 +10,15 @@ pinned: false
 
 # AI Video Generator
 
-The website UI is in English. Two modes:
+The website UI is in English. Three modes:
 - **Voice-over**: upload an ElevenLabs voice-over (plus, optionally, a PDF with supporting numbers) and get back a
   full motion-graphics vertical video (1080×1920 MP4): animated charts, counters and kinetic type
   driven by what the narration says.
 - **Talking head**: upload raw footage of someone talking to camera; it is edited with captions, zooms,
   icon chips, number cards, split screens and full-screen word moments (see below).
+- **Property tour**: upload listing photos and get a cinematic tour (9:16 and/or 16:9): a depth model
+  (MiDaS, CPU) turns every photo into a 2.5D scene filmed with its own camera move, plus transitions,
+  colour looks, titles and music. Guide and reference evaluation (Indonesian): [docs/property-tour.md](docs/property-tour.md).
 
 ## How it works
 1. **Audio** (FFmpeg + faster-whisper): transcribed with per-word timestamps, then cut into 3–9 s beats.

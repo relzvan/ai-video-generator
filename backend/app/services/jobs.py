@@ -17,11 +17,11 @@ import uuid
 from pathlib import Path
 
 from app.config import JOB_RETENTION_DAYS, JOBS_DIR, MAX_PAGES, TEMPLATES
-from app.services import cuts, media, style as styles
+from app.services import cuts, depth, media, style as styles, tour
 from app.services.beats import make_beats
 from app.services.pdf_data import extract_data
 from app.services.planner import plan_scenes, plan_talking_head
-from app.services.render import build_props, build_th_props, run_render, write_json
+from app.services.render import build_props, build_th_props, internal_media_url, run_render, write_json
 from app.services.transcribe import transcribe
 
 log = logging.getLogger("jobs")
@@ -51,6 +51,15 @@ TH_STEPS = {
     "finish": (98, 100, "Finishing"),
 }
 TH_BEAT_SECONDS = 4.0
+
+# Property tour mode (listing photos).
+TOUR_STEPS = {
+    "photos": (2, 12, "Preparing the photos"),
+    "depth": (12, 30, "AI is measuring depth in each photo"),
+    "plan": (30, 34, "Planning the camera moves"),
+    "render": (34, 98, "Filming the tour"),
+    "finish": (98, 100, "Finishing"),
+}
 
 
 def job_dir(job_id: str) -> Path:
@@ -102,8 +111,9 @@ def _style_for(template: str) -> dict | None:
 # ---------- public API ----------
 
 def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name: str, captions: bool = True,
-               mode: str = "voiceover", cut_silences: bool = True, sfx: bool = True) -> dict:
-    """mode: "voiceover" (audio → motion graphics) or "talking_head" (speaker footage + overlays).
+               mode: str = "voiceover", cut_silences: bool = True, sfx: bool = True, tour_input: dict | None = None) -> dict:
+    """mode: "voiceover" (audio → motion graphics), "talking_head" (speaker footage + overlays) or
+    "property_tour" (listing photos → cinematic tour; tour_input = {photos, shots, settings}).
     For talking-head jobs audio_name is the uploaded video's file name."""
     now = time.time()
     job = {
@@ -133,6 +143,9 @@ def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name
         "current_version": None,
         "pending_render": None,
     }
+    if tour_input is not None:
+        job["tour_input"] = tour_input
+        job["photos"] = len(tour_input["photos"])
     with _lock:
         _jobs[job_id] = job
         _save(job)
@@ -193,6 +206,27 @@ def plan_data(job_id: str) -> dict:
     }
 
 
+def tour_data(job_id: str) -> dict:
+    """Photos, shots and settings of the current version of a property tour."""
+    job = get_job(job_id)
+    d = job_dir(job_id)
+    plan = json.loads((d / "tour.json").read_text(encoding="utf-8"))
+    current = json.loads((d / f"scenes_v{job['current_version']}.json").read_text(encoding="utf-8"))
+    return {"photos": plan["photos"], "shots": current["shots"], "settings": current["settings"],
+            "resolved": current.get("resolved") or [s["move"] for s in current["shots"]]}
+
+
+def queue_tour_revision(job_id: str, shots: list[dict], settings: dict, note: str) -> dict:
+    with _lock:
+        job = _jobs.get(job_id)
+        if not job or job["status"] in ("queued", "processing"):
+            raise RuntimeError("This video is still being processed. Wait until it is finished.")
+    payload = {"shots": shots, "settings": settings, "note": note[:300]}
+    job = _update(job_id, status="queued", stage="Waiting in queue", progress=0, error=None, pending_render=payload)
+    _queue.put(("render", job_id, payload))
+    return job
+
+
 def queue_revision(job_id: str, scenes: list[dict], template: str, captions: bool, note: str) -> dict:
     with _lock:
         job = _jobs.get(job_id)
@@ -212,7 +246,7 @@ def restore_version(job_id: str, number: int) -> dict | None:
     if not v:
         return None
     return _update(job_id, current_version=number, video_url=v["video_url"], thumbnail_url=v["thumbnail_url"],
-                   template=v["template"], captions=v["captions"], scenes=v["scenes"])
+                   template=v["template"], captions=v["captions"], scenes=v["scenes"], outputs=v.get("outputs"))
 
 
 # ---------- styles ----------
@@ -307,12 +341,87 @@ def _process_talking_head(job_id: str) -> None:
                     progress=lambda f: step("render", f))
 
 
+def _render_tour_version(job_id: str, shots: list[dict], settings: dict, note: str, progress=None) -> None:
+    """Renders every requested format (vertical / horizontal) as one numbered version."""
+    d = job_dir(job_id)
+    job = get_job(job_id)
+    plan = json.loads((d / "tour.json").read_text(encoding="utf-8"))
+    photos = plan["photos"]
+    number = max([v["number"] for v in job["versions"]], default=0) + 1
+    report = progress or (lambda f: _update(job_id, stage="Rendering revision", progress=round(5 + 90 * f, 1)))
+    # "auto" moves are chosen per format; the editor also sees what the main format used.
+    primary = tour.FORMATS[settings["formats"][0]]
+    resolved = tour.resolve_moves(shots, photos, primary[0] / primary[1])
+    settings = {**settings, "music_file": plan.get("music_file")}
+    write_json({"shots": shots, "resolved": [s["move"] for s in resolved], "settings": settings, "note": note},
+               d / f"scenes_v{number}.json")
+
+    url = lambda name: internal_media_url(job_id, name)  # noqa: E731
+    outputs, files = {}, {}
+    formats = settings["formats"]
+    duration = 0.0
+    for i, fmt in enumerate(formats):
+        props = tour.build_props(shots, photos, settings, fmt, url)
+        duration = props["durationInFrames"] / props["fps"]
+        write_json(props, d / f"props_v{number}_{fmt}.json")
+        name = f"video_v{number}.mp4" if i == 0 else f"video_v{number}_{fmt}.mp4"
+        out = d / name
+        out.unlink(missing_ok=True)
+        run_render(d / f"props_v{number}_{fmt}.json", out, lambda f, i=i: report((i + f) / len(formats)))
+        outputs[fmt] = f"/media/{job_id}/{name}"
+        files[fmt] = name
+
+    thumb_url = None
+    try:
+        media.make_thumbnail(d / files[formats[0]], d / f"thumb_v{number}.jpg", min(1.5, duration / 2))
+        thumb_url = f"/media/{job_id}/thumb_v{number}.jpg"
+    except Exception:  # noqa: BLE001 - optional
+        pass
+    version = {"number": number, "created_at": time.time(), "note": note, "template": job["template"], "captions": False,
+               "video_url": outputs[formats[0]], "thumbnail_url": thumb_url, "scenes": len(shots),
+               "outputs": outputs, "files": files}
+    _update(job_id, status="done", stage="Ready", progress=100, versions=job["versions"] + [version], current_version=number,
+            video_url=version["video_url"], thumbnail_url=thumb_url, scenes=len(shots), outputs=outputs,
+            duration_seconds=round(duration, 2), pending_render=None)
+
+
+def _process_tour(job_id: str) -> None:
+    d = job_dir(job_id)
+    job = get_job(job_id)
+    data = job["tour_input"]
+    step = lambda name, f=0.0: _step(job_id, name, f, TOUR_STEPS)  # noqa: E731
+
+    step("photos")
+    photos = []
+    for i, name in enumerate(data["photos"]):
+        width, height = tour.prepare_photo(d / name, d / f"photo_{i}.jpg")
+        photos.append({"file": f"photo_{i}.jpg", "depth": None, "width": width, "height": height, "name": name})
+        step("photos", (i + 1) / len(data["photos"]))
+
+    step("depth")
+    for i, p in enumerate(photos):
+        if depth.estimate(d / p["file"], d / f"depth_{i}.png"):
+            p["depth"] = f"depth_{i}.png"
+        step("depth", (i + 1) / len(photos))
+
+    step("plan")
+    write_json({"photos": photos, "music_file": data.get("music_file"),
+                "depth_model": "midas-v2.1-small" if any(p["depth"] for p in photos) else None}, d / "tour.json")
+    _update(job_id, scenes=len(data["shots"]), planner="depth" if any(p["depth"] for p in photos) else "flat")
+
+    step("render")
+    _render_tour_version(job_id, data["shots"], data["settings"], "First version", progress=lambda f: step("render", f))
+
+
 def _process(job_id: str) -> None:
     d = job_dir(job_id)
     job = get_job(job_id)
     _update(job_id, status="processing", error=None)
     if job.get("mode") == "talking_head":
         _process_talking_head(job_id)
+        return
+    if job.get("mode") == "property_tour":
+        _process_tour(job_id)
         return
 
     _step(job_id, "pdf")
@@ -356,7 +465,10 @@ def _worker() -> None:
                     _process(item_id)
                 else:
                     _update(item_id, status="processing", stage="Rendering revision", progress=2)
-                    _render_version(item_id, payload["scenes"], payload["template"], payload["captions"], payload["note"])
+                    if get_job(item_id).get("mode") == "property_tour":
+                        _render_tour_version(item_id, payload["shots"], payload["settings"], payload["note"])
+                    else:
+                        _render_version(item_id, payload["scenes"], payload["template"], payload["captions"], payload["note"])
         except Exception as exc:  # noqa: BLE001
             log.error("%s %s failed:\n%s", kind, item_id, traceback.format_exc())
             if kind == "style":

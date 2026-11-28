@@ -25,8 +25,10 @@ step "3/6 Video renderer and website"
 (cd renderer && node -e "import('@remotion/renderer').then(m => m.ensureBrowser())")
 (cd frontend && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null)
 
-step "4/6 Speech-to-text model (Whisper)"
+step "4/6 Speech-to-text model (Whisper) and depth model (property tours)"
 backend/.venv/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='$ROOT/storage/models')"
+[ -f storage/models/midas-small.onnx ] || curl -fsSL -o storage/models/midas-small.onnx \
+  https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx
 
 step "5/6 Local AI (Ollama) and the scene-planning model (about 2.5 GB)"
 command -v ollama >/dev/null 2>&1 || curl -fsSL https://ollama.com/install.sh | sh

@@ -6,6 +6,7 @@ import {
   type Accent, type Job, type Layout, type Motion, type Plan, type Proposal, type Scene, type SceneType, type Style,
 } from "@/lib/api";
 import { ProgressBar } from "./JobList";
+import TourEditor from "./TourEditor";
 
 const EXAMPLES = [
   "Make scene 3 a donut chart",
@@ -374,6 +375,12 @@ export default function JobDetail({ job, styles, password, plannerAi, onClose, o
   const [error, setError] = useState<string | null>(null);
   const working = job.status === "queued" || job.status === "processing";
   const versions = [...(job.versions ?? [])].reverse();
+  const isTour = job.mode === "property_tour";
+  const outputs = job.outputs ?? {};
+  const formats = (["vertical", "horizontal"] as const).filter((f) => outputs[f]);
+  const [view, setView] = useState<"vertical" | "horizontal" | null>(null);
+  const shown = view && outputs[view] ? view : formats[0] ?? null;
+  const videoUrl = isTour && shown ? outputs[shown] : job.video_url;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -397,25 +404,44 @@ export default function JobDetail({ job, styles, password, plannerAi, onClose, o
         <div className="mb-5 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold">{job.title}</h2>
-            <p className="text-xs text-muted">{styleLabel(job.template, styles)} · version {job.current_version} of {job.versions?.length ?? 0}</p>
+            <p className="text-xs text-muted">{isTour ? `Property tour · ${job.photos ?? 0} photos` : styleLabel(job.template, styles)} · version {job.current_version} of {job.versions?.length ?? 0}</p>
           </div>
           <button onClick={onClose} className="rounded-lg px-3 py-1 text-sm text-muted hover:bg-surface-2 hover:text-foreground">Close</button>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           <div>
+            {isTour && formats.length > 1 && (
+              <div className="mb-2 flex rounded-xl border border-line bg-surface-2 p-1 text-xs">
+                {formats.map((f) => (
+                  <button key={f} onClick={() => setView(f)} className={`flex-1 rounded-lg py-1 font-medium ${shown === f ? "bg-accent text-white" : "text-muted hover:text-foreground"}`}>
+                    {f === "vertical" ? "Vertical 9:16" : "Horizontal 16:9"}
+                  </button>
+                ))}
+              </div>
+            )}
             <video
-              key={job.video_url ?? ""}
-              src={mediaUrl(job.video_url) ?? undefined}
+              key={videoUrl ?? ""}
+              src={mediaUrl(videoUrl) ?? undefined}
               controls
               playsInline
-              className="aspect-[9/16] w-full rounded-2xl bg-black object-contain"
+              className={`${isTour && shown === "horizontal" ? "aspect-video" : "aspect-[9/16]"} w-full rounded-2xl bg-black object-contain`}
             />
             {working && <div className="mt-3"><ProgressBar job={job} /></div>}
             {job.status === "failed" && job.error && <p className="mt-3 text-xs text-danger">{job.error}</p>}
-            <a href={api.downloadUrl(job.id)} className={`mt-3 block rounded-xl py-2.5 text-center text-sm font-semibold ${job.status === "done" ? "bg-accent hover:brightness-110" : "pointer-events-none bg-surface-2 text-muted"}`}>
-              Download MP4
-            </a>
+            {isTour && formats.length > 1 ? (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {formats.map((f) => (
+                  <a key={f} href={api.downloadUrl(job.id, f)} className={`block rounded-xl py-2.5 text-center text-sm font-semibold ${job.status === "done" ? "bg-accent hover:brightness-110" : "pointer-events-none bg-surface-2 text-muted"}`}>
+                    {f === "vertical" ? "MP4 9:16" : "MP4 16:9"}
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <a href={api.downloadUrl(job.id)} className={`mt-3 block rounded-xl py-2.5 text-center text-sm font-semibold ${job.status === "done" ? "bg-accent hover:brightness-110" : "pointer-events-none bg-surface-2 text-muted"}`}>
+                Download MP4
+              </a>
+            )}
 
             <p className="mt-6 text-xs font-medium uppercase tracking-wide text-muted">Versions</p>
             <ul className="mt-2 space-y-2">
@@ -439,6 +465,13 @@ export default function JobDetail({ job, styles, password, plannerAi, onClose, o
           </div>
 
           <div className="min-w-0">
+            {isTour ? (
+              <>
+                {working && <p className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent">A new version is being made. You can edit again when it is ready.</p>}
+                <TourEditor job={job} password={password} onSaved={onChanged} />
+              </>
+            ) : (
+            <>
             <div className="mb-4 flex rounded-xl border border-line bg-surface-2 p-1 text-sm">
               {([["ask", "Ask AI"], ["edit", "Edit scenes"]] as const).map(([id, label]) => (
                 <button key={id} onClick={() => setTab(id)} className={`flex-1 rounded-lg py-1.5 font-medium ${tab === id ? "bg-accent text-white" : "text-muted hover:text-foreground"}`}>
@@ -451,6 +484,8 @@ export default function JobDetail({ job, styles, password, plannerAi, onClose, o
               <AskAi job={job} password={password} plannerAi={plannerAi} onApplied={onChanged} />
             ) : (
               <EditScenes job={job} styles={styles} password={password} onSaved={onChanged} />
+            )}
+            </>
             )}
           </div>
         </div>

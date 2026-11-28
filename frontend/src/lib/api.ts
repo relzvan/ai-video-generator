@@ -29,11 +29,82 @@ export type Job = {
   duration_seconds: number | null;
   scenes: number | null;
   versions: Version[];
-  mode?: "voiceover" | "talking_head";
+  mode?: "voiceover" | "talking_head" | "property_tour";
   cut_silences?: boolean;
   seconds_removed?: number | null;
   current_version: number | null;
+  /** Property tours: number of photos and the rendered formats of the current version. */
+  photos?: number;
+  outputs?: Partial<Record<TourFormat, string>> | null;
 };
+
+// ---------- property tour ----------
+
+export type TourMove =
+  | "push_in" | "pull_out" | "pan_left" | "pan_right" | "tilt_up" | "tilt_down"
+  | "orbit_left" | "orbit_right" | "crane_up" | "dolly_diagonal";
+export type TourTransition = "crossfade" | "whip" | "dip_black" | "zoom" | "cut";
+export type TourLook = "natural" | "warm" | "cinematic" | "bright";
+export type TourFormat = "vertical" | "horizontal";
+
+export type TourShot = { photo: number; move: TourMove | "auto"; duration: number; intensity: number };
+
+export type TourSettings = {
+  formats: TourFormat[];
+  transition: TourTransition;
+  transition_seconds: number;
+  look: TourLook;
+  grain: boolean;
+  letterbox: boolean;
+  /** "none", "upload" or "builtin:<track>" */
+  music: string;
+  music_volume: number;
+  sfx: boolean;
+  title: string;
+  subtitle: string;
+  outro: string;
+};
+
+export type TourOptions = { moves: TourMove[]; music: string[]; max_photos: number; defaults: TourSettings };
+
+export type TourPlan = {
+  photos: { index: number; url: string; width: number; height: number; depth: boolean; name: string }[];
+  shots: TourShot[];
+  /** The move each shot actually got in the main format ("auto" resolved). */
+  resolved: TourMove[];
+  settings: TourSettings;
+  has_music_upload: boolean;
+};
+
+export const MOVE_NAMES: Record<TourMove, string> = {
+  push_in: "Push in",
+  pull_out: "Pull out (reveal)",
+  pan_left: "Pan left",
+  pan_right: "Pan right",
+  tilt_up: "Tilt up",
+  tilt_down: "Tilt down",
+  orbit_left: "Orbit left",
+  orbit_right: "Orbit right",
+  crane_up: "Crane up",
+  dolly_diagonal: "Diagonal glide",
+};
+
+export const TRANSITION_NAMES: Record<TourTransition, string> = {
+  crossfade: "Crossfade",
+  whip: "Whip pan",
+  dip_black: "Dip to black",
+  zoom: "Zoom through",
+  cut: "Straight cut",
+};
+
+export const LOOK_NAMES: Record<TourLook, { name: string; desc: string; swatch: string }> = {
+  natural: { name: "Natural", desc: "True colours", swatch: "from-[#9aa7b4] via-[#d9d4c9] to-[#f3efe6]" },
+  warm: { name: "Warm", desc: "Golden hour", swatch: "from-[#6b4a2b] via-[#d29a5a] to-[#f5d7a8]" },
+  cinematic: { name: "Cinematic", desc: "Film contrast", swatch: "from-[#0f1720] via-[#3d4a52] to-[#c9b08a]" },
+  bright: { name: "Bright", desc: "Airy & clean", swatch: "from-[#cfe3f2] via-[#f4f7fa] to-white" },
+};
+
+export const trackName = (id: string) => id.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 export type SceneType =
   | "hook" | "kinetic" | "stat" | "bar_chart" | "line_chart" | "donut"
@@ -204,7 +275,13 @@ export const api = {
   createJob: (pw: string, form: FormData, onProgress: (f: number) => void) => upload<Job>("/api/jobs", pw, form, onProgress),
   retryJob: (pw: string, id: string) => request<Job>(`/api/jobs/${id}/retry`, pw, { method: "POST" }),
   deleteJob: (pw: string, id: string) => request<void>(`/api/jobs/${id}`, pw, { method: "DELETE" }),
-  downloadUrl: (id: string) => `${API_BASE}/api/jobs/${id}/download`,
+  downloadUrl: (id: string, format?: TourFormat) => `${API_BASE}/api/jobs/${id}/download${format ? `?format=${format}` : ""}`,
+
+  tourOptions: (pw: string) => request<TourOptions>("/api/tour/options", pw),
+  getTour: (pw: string, id: string) => request<TourPlan>(`/api/jobs/${id}/tour`, pw),
+  saveTour: (pw: string, id: string, shots: TourShot[], settings: TourSettings, note: string) =>
+    request<Job>(`/api/jobs/${id}/tour`, pw, json({ shots, settings, note })),
+  builtinMusicUrl: (track: string) => `${API_BASE}/builtin-music/${track}.mp3`,
 
   getPlan: (pw: string, id: string) => request<Plan>(`/api/jobs/${id}/plan`, pw),
   startRevision: (pw: string, id: string, instruction: string) => request<Proposal>(`/api/jobs/${id}/revise`, pw, json({ instruction })),

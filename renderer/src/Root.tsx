@@ -3,6 +3,8 @@ import { Composition } from "remotion";
 import { MotionVideo } from "./motion/MotionVideo";
 import type { MotionProps, MotionScene } from "./motion/types";
 import { TalkingHead } from "./talking/TalkingHead";
+import { PropertyTour } from "./tour/PropertyTour";
+import type { TourProps } from "./tour/types";
 import type { THProps, THScene } from "./talking/types";
 
 const fps = 30;
@@ -77,6 +79,33 @@ const metadata = ({ props }: { props: { durationInFrames: number; fps: number } 
   fps: props.fps || fps,
 });
 
+// Property tour preview: no photos are bundled, so the studio shows the title over black.
+const tourSampleProps: TourProps = {
+  composition: "PropertyTour",
+  fps,
+  width: 1080,
+  height: 1920,
+  durationInFrames: fps * 6,
+  shots: [],
+  transition: "crossfade",
+  transitionFrames: 18,
+  look: "cinematic",
+  grain: true,
+  letterbox: false,
+  music: null,
+  sfx: false,
+  title: "Modern Family Home",
+  subtitle: "Jakarta Selatan · 4 BR",
+  outro: "Schedule a viewing",
+};
+
+const tourMetadata = ({ props }: { props: TourProps }) => ({
+  durationInFrames: Math.max(1, Math.round(props.durationInFrames)),
+  fps: props.fps || fps,
+  width: props.width || 1080,
+  height: props.height || 1920,
+});
+
 export const RemotionRoot: React.FC = () => (
   <>
     <Composition
@@ -98,6 +127,16 @@ export const RemotionRoot: React.FC = () => (
       durationInFrames={thSceneProps.durationInFrames}
       defaultProps={thSceneProps}
       calculateMetadata={metadata}
+    />
+    <Composition
+      id="PropertyTour"
+      component={PropertyTour}
+      width={1080}
+      height={1920}
+      fps={fps}
+      durationInFrames={tourSampleProps.durationInFrames}
+      defaultProps={tourSampleProps}
+      calculateMetadata={tourMetadata}
     />
   </>
 );

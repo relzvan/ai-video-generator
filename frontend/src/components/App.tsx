@@ -93,7 +93,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-lg font-semibold leading-tight">AI Video Generator</h1>
-            <p className="text-sm text-muted">Voice-over or talking-head footage → edited 9:16 video</p>
+            <p className="text-sm text-muted">Voice-over, talking-head footage or property photos → edited video</p>
           </div>
         </div>
         {auth === "ready" && (
