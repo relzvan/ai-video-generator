@@ -1,75 +1,77 @@
-# Website online tanpa komputer sendiri (GitHub Codespaces, gratis)
+# Run the website online without your own computer (GitHub Codespaces, free)
 
-Website berjalan di **komputer cloud milik GitHub**. Kamu cukup membuka browser, dari laptop
-atau HP. Tidak perlu install apa pun, tidak perlu kartu kredit atau debit.
+The website runs on **a cloud computer provided by GitHub**. You only need a browser, on a laptop
+or a phone. Nothing to install, and no credit or debit card needed.
 
-**Batasan versi gratis (penting):**
-- Kuota gratis per bulan: **120 core-jam**. Mesin website ini 4 core, jadi kira-kira **30 jam per bulan**.
-  Kuota dihitung hanya saat Codespace menyala.
-- Codespace **mati sendiri** kalau tidak dipakai (default 30 menit). Menyalakannya lagi cukup satu klik.
-- Penyimpanan gratis 15 GB. Website ini memakai sekitar 10 GB, jadi **download video yang sudah jadi**,
-  lalu hapus dari website.
-- Kalau kuota habis, Codespace berhenti sampai bulan berikutnya. **Tidak ada tagihan** selama tidak ada
-  metode pembayaran di akun GitHub.
+**Limits of the free plan (important):**
+- Free quota per month: **120 core-hours**. This website uses a 4-core machine, so about **30 hours per month**.
+  The quota only counts while the codespace is running.
+- A codespace **stops by itself** when it is not used (30 minutes by default). Starting it again is one click.
+- Free storage is 15 GB. The website uses about 10 GB, so **download finished videos**
+  and then delete them from the website.
+- When the quota runs out, the codespace stops until next month. **You are never billed** as long as there
+  is no payment method on your GitHub account.
 
-## Pertama kali (sekali saja, 15–25 menit)
+## First time (once, 15–25 minutes)
 
-1. Buka https://github.com/relzvan/ai-video-generator (login ke GitHub).
-2. Klik tombol hijau **Code** → tab **Codespaces** → tombol **…** → **New with options**.
-3. Isi:
-   - **Branch:** `main` (atau `claude/wizardly-rubin-3nn8v3` kalau perubahan ini belum digabung ke `main`)
+1. Open https://github.com/relzvan/ai-video-generator (sign in to GitHub).
+2. Click the green **Code** button → **Codespaces** tab → **…** button → **New with options**.
+3. Fill in:
+   - **Branch:** `main` (or `claude/wizardly-rubin-3nn8v3` if these changes are not merged into `main` yet)
    - **Machine type:** **4-core**
-4. Klik **Create codespace**.
-5. Tunggu. Di bawah ada terminal yang menampilkan proses install. Setelah selesai muncul:
+4. Click **Create codespace**.
+5. Wait. The terminal at the bottom shows the installation. When it finishes you see:
    ```
    WEBSITE:  https://xxxx-8000.app.github.dev
    Password: xxxxxxxx
    ```
-   Alamat dan password juga tersimpan di file **`LINK-WEBSITE.txt`** (lihat daftar file di kiri).
-6. Buka alamat itu di tab baru, masukkan password. Website siap dipakai.
+   The address and password are also saved in the file **`LINK-WEBSITE.txt`** (see the file list on the left).
+6. Open that address in a new tab and enter the password. The website is ready.
 
-Alamat website bisa dibuka dari perangkat mana pun selama Codespace menyala.
-Simpan alamatnya; alamat ini **tetap sama** setiap kali Codespace dinyalakan lagi.
+The website can be opened from any device while the codespace is running.
+Keep the address; it **stays the same** every time you start the codespace again.
 
-## Pemakaian berikutnya
+## Next times
 
-1. Buka https://github.com/codespaces
-2. Klik Codespace **ai-video-generator** yang sudah ada. Tunggu 1–2 menit sampai terbuka.
-3. Website menyala otomatis. Buka alamat dari `LINK-WEBSITE.txt`.
+1. Open https://github.com/codespaces
+2. Click your existing **ai-video-generator** codespace. Wait 1–2 minutes until it opens.
+3. The website starts automatically. Open the address from `LINK-WEBSITE.txt`.
 
-Kalau website tidak terbuka, ketik di terminal Codespace lalu tekan Enter:
+If the website does not open, type this in the codespace terminal and press Enter:
 ```bash
 bash scripts/codespace-start.sh
 ```
 
-## Memperbarui ke versi terbaru
+## Updating to the latest version
 
-Setelah ada perubahan kode baru di GitHub, ketik di terminal Codespace:
+When there are new code changes on GitHub, type this in the codespace terminal:
 ```bash
 git pull
 bash scripts/codespace-start.sh
 ```
-Skrip start otomatis memasang paket baru dan membangun ulang website kalau kodenya berubah
-(1–3 menit), lalu menyalakan website lagi.
+The start script installs new packages and rebuilds the website when the code changed
+(1–3 minutes), then starts the website again.
 
-## Pengaturan yang disarankan
+## Recommended settings
 
-Buka https://github.com/settings/codespaces:
-- **Default idle timeout:** `240` menit. Supaya Codespace tidak mati di tengah render video yang panjang.
-- **Default retention period:** Codespace yang tidak dibuka selama periode ini **dihapus beserta videonya**
-  (default 30 hari). Buka Codespace minimal sekali sebelum periode itu habis.
+Open https://github.com/settings/codespaces:
+- **Default idle timeout:** `240` minutes, so the codespace does not stop in the middle of a long render.
+- **Default retention period:** a codespace that is not opened during this period is **deleted together with
+  its videos** (30 days by default). Open the codespace at least once before that period ends.
 
-Password sendiri (opsional): di halaman yang sama, **Secrets → New secret**, nama `APP_PASSWORD`,
-pilih repository `ai-video-generator`. Berlaku untuk Codespace yang dibuat setelahnya.
+Your own password (optional): on the same page, **Secrets → New secret**, name `APP_PASSWORD`,
+select the `ai-video-generator` repository. It applies to codespaces created after that.
 
-## Menghemat kuota
+## Saving quota
 
-- Setelah selesai, matikan: https://github.com/codespaces → **…** di Codespace → **Stop codespace**.
-- Cek sisa kuota: https://github.com/settings/billing (bagian Codespaces).
-- Video pendek (30–60 detik) jauh lebih cepat dirender.
+- When you are done, stop it: https://github.com/codespaces → **…** on the codespace → **Stop codespace**.
+- Check the remaining quota: https://github.com/settings/billing (Codespaces section).
+- Short videos (30–60 seconds) render much faster.
 
-## Catatan
+## Notes
 
-- Upload video talking-head yang sangat besar bisa gagal lewat Codespaces. Kecilkan dulu videonya
-  (misalnya 1080p, di bawah 500 MB).
-- Kalau Codespace dihapus, semua video di dalamnya ikut terhapus.
+- Very large talking-head uploads can fail through Codespaces. Make the video smaller first
+  (for example 1080p, under 500 MB).
+- Finished videos are deleted automatically 14 days after their last change (`JOB_RETENTION_DAYS` in
+  `backend/.env`). The website shows this above the video list.
+- If the codespace is deleted, all videos in it are deleted too.

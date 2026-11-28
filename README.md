@@ -18,7 +18,7 @@ The website UI is in English. Three modes:
   icon chips, number cards, split screens and full-screen word moments (see below).
 - **Property tour**: upload listing photos and get a cinematic tour (9:16 and/or 16:9): a depth model
   (MiDaS, CPU) turns every photo into a 2.5D scene filmed with its own camera move, plus transitions,
-  colour looks, titles and music. Guide and reference evaluation (Indonesian): [docs/property-tour.md](docs/property-tour.md).
+  colour looks, titles and music. Guide and reference evaluation: [docs/property-tour.md](docs/property-tour.md).
 
 ## How it works
 1. **Audio** (FFmpeg + faster-whisper): transcribed with per-word timestamps, then cut into 3–9 s beats.
@@ -45,8 +45,8 @@ photos for B-roll (each with a short room label). The pipeline:
 4. `plan_talking_head` (planner.py) gives every ~4 s beat a layout: `speaker`, `speaker_icon`,
    `speaker_stat`, `split` (graphic panel on top, speaker below) or `cutaway` (full-screen words),
    with code-side rules for rhythm (enough plain speaker beats, no back-to-back split/cutaway).
-5. `broll.py` turns beats that name a room ("dapur", "kitchen", "kolam renang"…, Indonesian and
-   English) into `broll` beats showing the matching photo; unnamed photos go on beats about the
+5. `broll.py` turns beats that name a room ("kitchen", "pool", "master bedroom"…; English and
+   Indonesian words are recognised) into `broll` beats showing the matching photo; unnamed photos go on beats about the
    property in general. Budget: at most 45% of the video, never three in a row, hook and last beat
    stay on the speaker.
 6. Remotion `TalkingHead` composition (`renderer/src/talking/`): speaker layer with eased punch-ins and
@@ -146,7 +146,7 @@ The site is online while that window stays open; the link changes on every start
 Code → Codespaces → New with options → 4-core → Create. Setup runs by itself (15–25 minutes, once);
 the website link and password then appear in the terminal and in `LINK-WEBSITE.txt`.
 Free quota is about 30 hours/month on 4 cores, and the codespace stops when idle.
-Step-by-step guide (in Indonesian): [docs/codespaces.md](docs/codespaces.md).
+Step-by-step guide: [docs/codespaces.md](docs/codespaces.md).
 
 ## Deploy to a cloud server
 Everything (website, API, Whisper, Remotion, FFmpeg and the local AI via Ollama) runs on one server
@@ -156,7 +156,7 @@ sudo bash deploy/install-server.sh --https
 ```
 This installs Docker, generates a password, and serves the site on `https://<server-ip>.sslip.io`
 with a free certificate. Videos are kept in a Docker volume; old ones can be deleted automatically
-(`JOB_RETENTION_DAYS`). Full guide (in Indonesian), including a free Oracle Cloud server:
+(`JOB_RETENTION_DAYS`). Full guide, including a free Oracle Cloud server:
 [docs/deploy-cloud.md](docs/deploy-cloud.md).
 
 Hugging Face Docker Spaces now need a paid plan ([docs/deploy-huggingface.md](docs/deploy-huggingface.md)).

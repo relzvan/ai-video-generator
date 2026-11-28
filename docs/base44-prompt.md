@@ -1,10 +1,10 @@
-# Prompt untuk Base44
+# Prompt for Base44
 
-> **Catatan:** ini rancangan lama yang belum dipakai. API yang dijelaskan di bawah (`pdf_url`, `callback_url`,
-> Bearer token) **tidak ada** di backend saat ini. Website yang sekarang ada di folder `frontend/`.
+> **Note:** this is an old, unused draft. The API described below (`pdf_url`, `callback_url`,
+> Bearer token) **does not exist** in the current backend. The current website is in the `frontend/` folder.
 
-Salin semua teks di dalam kotak di bawah, lalu tempel ke kolom chat pembuatan aplikasi baru di Base44.
-Bagian "render server" belum ada. Saya yang membuatnya, dan alamat (URL) serta kuncinya diisi belakangan di Secrets Base44.
+Copy all text in the box below and paste it into the chat for creating a new app in Base44.
+The "render server" part does not exist yet; its address (URL) and key would be filled in later in Base44 Secrets.
 
 ```text
 Build a web app called "AI Video Generator".
@@ -35,7 +35,7 @@ PAGES
 1. Dashboard
    - Grid of the user's VideoJobs, newest first: thumbnail (or placeholder), title, status badge,
      progress bar while processing, created date.
-   - Button "Buat Video Baru" (New Video).
+   - Button "New Video".
 2. New Video
    - Title input.
    - PDF upload (accept .pdf only, max 50 MB).
@@ -47,7 +47,7 @@ PAGES
    - Title, template, status, animated progress bar, auto-refresh every 5 seconds while
      status is "queued" or "processing".
    - When done: a vertical (9:16) video player and a "Download MP4" button.
-   - When failed: show error_message and a "Coba Lagi" (Retry) button that calls startRender again.
+   - When failed: show error_message and a "Retry" button that calls startRender again.
    - Delete button with confirmation.
 
 BACKEND FUNCTIONS
@@ -69,5 +69,5 @@ SECRETS (environment variables)
 DESIGN
 - Dark, modern, creator-tool look (like a video editing app). Accent color violet/purple.
 - Mobile friendly.
-- UI text in Indonesian.
+- UI text in English.
 ```

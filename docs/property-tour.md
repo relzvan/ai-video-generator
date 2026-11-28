@@ -1,61 +1,60 @@
 # AI Cinematic Property Tour
 
-Mode ketiga di website: **foto listing properti → video tur cinematic**, gratis, berjalan di CPU.
+The third mode of the website: **listing photos → cinematic tour video**, free, running on the CPU.
 
-## Cara pakai
+## How to use it
 
-1. Tab **Create** → **Property tour**.
-2. Upload foto (JPG, PNG atau WEBP, sampai 40). Foto landscape memberi hasil paling bagus.
-3. Atur **urutan** (drag atau panah ↑↓), **gerakan kamera**, **durasi** dan **kekuatan gerakan** tiap foto.
-   "Auto" memilih gerakan berbeda untuk setiap foto.
-4. Pilih **format**: Vertical 9:16, Horizontal 16:9, atau keduanya (dua file MP4 dari satu tur).
-5. Pilih **look** (Natural, Warm, Cinematic, Bright), **transisi**, **musik**, dan teks opsional
-   (judul di foto pertama, keterangan, kartu penutup).
-6. Klik **Create property tour**. Video 15 detik selesai dalam sekitar 2 menit per format di 4 core.
+1. **Create** tab → **Property tour**.
+2. Upload photos (JPG, PNG or WEBP, up to 40). Landscape photos give the best results.
+3. Set the **order** (drag, or the ↑↓ arrows), **camera move**, **duration** and **move strength** of each photo.
+   "Auto" picks a different move for every photo.
+4. Pick the **format**: Vertical 9:16, Horizontal 16:9, or both (two MP4 files from one tour).
+5. Pick the **look** (Natural, Warm, Cinematic, Bright), **transition**, **music**, and optional text
+   (title on the first photo, caption, closing card).
+6. Click **Create property tour**. A 15-second video takes about 2 minutes per format on 4 cores.
 
-Setelah jadi, buka video: urutan, gerakan, durasi, look, musik dan format bisa diubah lalu
-dirender sebagai versi baru. Versi lama tetap bisa dipakai lagi.
+Once it is done, open the video: order, moves, durations, look, music and formats can be changed and
+rendered as a new version. Earlier versions can still be used again.
 
-## Cara kerjanya
+## How it works
 
-| Langkah | Apa yang terjadi | File |
+| Step | What happens | File |
 |---|---|---|
-| Foto | Diputar sesuai EXIF, diperkecil ke maks. 2560 px | `backend/app/services/tour.py` |
-| AI depth | Model **MiDaS v2.1 small** memperkirakan bagian foto yang dekat dan jauh (±0,2–0,6 detik per foto di CPU) | `backend/app/services/depth.py` |
-| Gerakan kamera | Push in, pull out, pan, tilt, orbit, crane up, diagonal glide. Auto menyesuaikan bentuk foto dan menghindari gerakan yang sama berturut-turut | `tour.py` (`auto_move`) |
-| Render | WebGL: setiap piksel digeser sesuai kedalamannya (parallax 2.5D + dolly), plus colour grade, vignette dan film grain | `renderer/src/tour/` |
-| Transisi | Crossfade, whip pan (dengan motion blur dan suara whoosh), dip to black, zoom through, cut | `PropertyTour.tsx` |
-| Musik | 3 lagu bawaan yang dibuat sendiri (bebas dipakai komersial), atau upload musik sendiri. Fade in/out otomatis | `scripts/make_music.py` |
+| Photos | Rotated according to EXIF, scaled down to max. 2560 px | `backend/app/services/tour.py` |
+| AI depth | The **MiDaS v2.1 small** model estimates which parts of the photo are near and far (about 0.2–0.6 s per photo on the CPU) | `backend/app/services/depth.py` |
+| Camera moves | Push in, pull out, pan, tilt, orbit, crane up, diagonal glide. Auto adapts to the photo's shape and avoids the same move twice in a row | `tour.py` (`auto_move`) |
+| Render | WebGL: every pixel is shifted according to its depth (2.5D parallax + dolly), plus colour grade, vignette and film grain | `renderer/src/tour/` |
+| Transitions | Crossfade, whip pan (with motion blur and a whoosh sound), dip to black, zoom through, cut | `PropertyTour.tsx` |
+| Music | 3 built-in tracks made for this project (free for commercial use), or upload your own. Automatic fade in/out | `scripts/make_music.py` |
 
-Tanpa model depth (misalnya kalau unduhan gagal), tur tetap jadi dengan gerakan kamera 2D biasa.
+Without the depth model (for example when the download fails), the tour is still made with plain 2D camera moves.
 
-## Batasan yang perlu diketahui
+## Limits to know
 
-Ini **bukan** AI video generatif seperti di video contoh (layanan berbayar yang memakai model
-image-to-video). Bedanya:
+This is **not** generative AI video like in paid services that use image-to-video models. The difference:
 
-- Kamera bergerak *di dalam* foto dengan efek 3D dari depth map. Kamera tidak bisa "berjalan masuk"
-  ke ruangan yang tidak terlihat di foto, dan tidak ada objek yang bergerak sendiri.
-- Gerakan dibuat halus dan pendek (2–8 detik per foto) supaya efek 3D-nya tetap meyakinkan.
+- The camera moves *inside* the photo with a 3D effect from the depth map. It cannot "walk into"
+  a room that is not visible in the photo, and nothing in the photo moves by itself.
+- Moves are kept smooth and short (2–8 seconds per photo) so the 3D effect stays convincing.
 
-AI image-to-video sungguhan (misalnya LTX-Video, Wan 2.x, Stable Video Diffusion) butuh **GPU dengan
-VRAM 12–24 GB** atau **API berbayar** (Kling, Runway, Luma, fal.ai). Di CPU satu klip bisa memakan
-waktu berjam-jam. Kalau nanti ada budget, mode ini bisa ditambah "mesin AI video" sebagai pilihan
-tambahan tanpa mengubah UI; keputusan itu perlu persetujuan karena ada biayanya.
+Real AI image-to-video (for example LTX-Video, Wan 2.x, Stable Video Diffusion) needs **a GPU with
+12–24 GB VRAM** or a **paid API** (Kling, Runway, Luma, fal.ai). On a CPU one clip can take hours.
+If there is a budget later, this mode can get an "AI video engine" as an extra option without changing
+the UI; that decision needs approval because it costs money.
 
-## Evaluasi repository referensi
+## Evaluation of the reference repositories
 
-| Repository | Lisensi | Dipakai? | Alasan |
+| Repository | Licence | Used? | Why |
 |---|---|---|---|
-| [openai/whisper](https://github.com/openai/whisper) | MIT | Sudah (via faster-whisper) | Project sudah memakai faster-whisper (implementasi Whisper yang lebih cepat di CPU). Tidak perlu ditambah. Tur properti tidak memakai suara. |
-| [kajisho5/ffmpeg-skill](https://github.com/kajisho5/ffmpeg-skill) | MIT | Ide | Skill untuk agen AI, bukan library. Polanya dipakai: loudness musik dinormalkan (`loudnorm`), fade in/out musik, crossfade antar klip. |
-| [AgriciDaniel/claude-shorts](https://github.com/AgriciDaniel/claude-shorts) | MIT | Ide | Skill Remotion untuk shorts. Spesifikasi platform (9:16 dan 16:9, H.264/AAC) sudah sesuai dengan project. Tidak ada kode yang perlu disalin. |
-| [kurbaitaev/ghost-editor](https://github.com/kurbaitaev/ghost-editor) | MIT | Ide | Editor talking-head berbasis skill untuk Mac. Konsep "look" film (preset warna) diadaptasi jadi 4 colour grade di shader. Musiknya dari Mixkit (lisensi pihak ketiga), jadi **tidak** ikut disalin; project memakai musik buatan sendiri. |
-| [iart-ai/motion-skills](https://github.com/iart-ai/motion-skills) | MIT | Tidak | Kumpulan skill/showcase motion untuk agen. Tidak ada komponen yang cocok untuk tur foto. |
-| [zhuyansen/awesome-claude-video-skills](https://github.com/zhuyansen/awesome-claude-video-skills) | CC0 | Referensi | Daftar skill video. Dari sini terkonfirmasi pendekatan "2.5D parallax" (mis. parallax-doc) sebagai alternatif gratis untuk AI image-to-video. |
-| [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | Apache-2.0 | Tidak | Framework video HTML lain (setara Remotion). Memasukkannya berarti dua mesin render, jadi tidak ditambahkan. |
-| [LPengYang/MotionClone](https://github.com/LPengYang/MotionClone) | **Tidak ada file lisensi** | Tidak | Kodenya tidak boleh disalin tanpa lisensi. Selain itu butuh GPU besar (AnimateDiff/SVD). Ide "meniru gerakan kamera" dipakai dalam bentuk preset gerakan buatan sendiri. |
+| [openai/whisper](https://github.com/openai/whisper) | MIT | Already (via faster-whisper) | The project already uses faster-whisper (a faster Whisper implementation on the CPU). Nothing to add. Property tours do not use speech. |
+| [kajisho5/ffmpeg-skill](https://github.com/kajisho5/ffmpeg-skill) | MIT | Ideas | A skill for AI agents, not a library. Its patterns are used: music loudness normalised (`loudnorm`), music fade in/out, crossfades between clips. |
+| [AgriciDaniel/claude-shorts](https://github.com/AgriciDaniel/claude-shorts) | MIT | Ideas | A Remotion skill for clipping long videos into shorts. Its platform specs (9:16 and 16:9, H.264/AAC) match the project. No code needed copying. |
+| [kurbaitaev/ghost-editor](https://github.com/kurbaitaev/ghost-editor) | MIT | Ideas | A skill-based talking-head editor for Mac. Rebuilt in this project's own code: film "looks" became 4 colour grades in the tour shader, and the talking-head mode gained B-roll from listing photos, stumble and retake removal, voice clean-up, a ducked music bed, face framing and an automatic check report. Its music comes from Mixkit (third-party licence), so it is **not** copied; the project uses its own music. |
+| [iart-ai/motion-skills](https://github.com/iart-ai/motion-skills) | MIT | No | A collection of motion skills/showcases for agents. No component fits a photo tour. |
+| [zhuyansen/awesome-claude-video-skills](https://github.com/zhuyansen/awesome-claude-video-skills) | CC0 | Reference | A list of video skills. It confirmed the "2.5D parallax" approach (e.g. parallax-doc) as a free alternative to AI image-to-video. |
+| [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | Apache-2.0 | No | Another HTML video framework (equivalent to Remotion). Adding it would mean two render engines, so it was not added. |
+| [LPengYang/MotionClone](https://github.com/LPengYang/MotionClone) | **No licence file** | No | Its code may not be copied without a licence. It also needs a large GPU (AnimateDiff/SVD). The idea of "copying camera motion" is used as the project's own move presets. |
 
-Komponen pihak ketiga baru di fitur ini:
-- **MiDaS v2.1 small** (Intel ISL), lisensi MIT, diunduh dari GitHub release resmi saat dipakai pertama kali.
-- **onnxruntime** (MIT) dan **Pillow** (HPND) sebagai dependency Python.
+New third-party components in this feature:
+- **MiDaS v2.1 small** (Intel ISL), MIT licence, downloaded from the official GitHub release on first use.
+- **onnxruntime** (MIT) and **Pillow** (HPND) as Python dependencies.

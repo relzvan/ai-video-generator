@@ -89,7 +89,7 @@ export function BrollPicker({ value, onChange, onError }: { value: BrollItem[]; 
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-medium">Property photos (optional)</p>
-          <p className="text-xs text-muted">Shown full screen when you talk about that room. Name each photo, e.g. “Kitchen”, “Kolam renang”.</p>
+          <p className="text-xs text-muted">Shown full screen when you talk about that room. Name each photo, e.g. “Kitchen”, “Pool”.</p>
         </div>
         <button type="button" onClick={() => picker.current?.click()} className="shrink-0 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:text-accent">
           + Add

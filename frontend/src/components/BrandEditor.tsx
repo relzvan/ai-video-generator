@@ -73,7 +73,7 @@ export function BrandPreview({ brand, compact = false }: { brand: BrandInput; co
           className="leading-[1.05]"
           style={{ fontFamily: fontStack(brand.title_font), fontWeight: titleWeight(brand.title_font), textTransform: upper, fontSize: 26 }}
         >
-          Kecepatan adalah{" "}
+          Speed is{" "}
           <span
             style={
               serif
@@ -81,7 +81,7 @@ export function BrandPreview({ brand, compact = false }: { brand: BrandInput; co
                 : { color: brand.accent }
             }
           >
-            segalanya
+            everything
           </span>
         </p>
       </div>
@@ -93,7 +93,7 @@ export function BrandPreview({ brand, compact = false }: { brand: BrandInput; co
         }}
       >
         <p style={{ fontFamily: fontStack(brand.title_font), fontWeight: titleWeight(brand.title_font), color: brand.accent, fontSize: 30, lineHeight: 1 }}>3x</p>
-        <p style={{ fontFamily: fontStack(brand.body_font), fontSize: 11, opacity: 0.75, textTransform: upper }}>lebih cepat</p>
+        <p style={{ fontFamily: fontStack(brand.body_font), fontSize: 11, opacity: 0.75, textTransform: upper }}>faster</p>
         <div className="mt-2 flex h-1.5 overflow-hidden rounded-full" style={{ background: light ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.1)" }}>
           <span style={{ width: "70%", background: brand.accent2 }} />
         </div>
@@ -111,7 +111,7 @@ export function BrandPreview({ brand, compact = false }: { brand: BrandInput; co
             textShadow: outline ? `0 0 2px ${stroke}, 2px 2px 0 ${stroke}, -1px -1px 0 ${stroke}` : undefined,
           }}
         >
-          kita mulai <span style={{ color: brand.accent }}>sekarang</span>
+          let&apos;s start <span style={{ color: brand.accent }}>today</span>
         </p>
       </div>
     </div>

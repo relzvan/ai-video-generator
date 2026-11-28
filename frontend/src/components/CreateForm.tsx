@@ -11,7 +11,7 @@ const MAX_VIDEO_MB = 2048;
 
 const LANGUAGES = [
   { id: "en", name: "English (US)" },
-  { id: "id", name: "Bahasa Indonesia" },
+  { id: "id", name: "Indonesian" },
   { id: "auto", name: "Detect automatically" },
 ];
 
