@@ -9,6 +9,12 @@ import TourForm from "./TourForm";
 const MAX_MB = 50;
 const MAX_VIDEO_MB = 2048;
 
+const LANGUAGES = [
+  { id: "id", name: "Bahasa Indonesia" },
+  { id: "en", name: "English" },
+  { id: "auto", name: "Detect automatically" },
+];
+
 const NEW_BRAND: BrandInput = {
   name: "My brand", bg: "#0B0B14", text: "#FFFFFF", accent: "#8B5CF6", accent2: "#22D3EE", title_font: "Inter",
   body_font: "Inter", uppercase: false, subtitle_style: "box", backdrop: "glow", emphasis: "color",
@@ -85,11 +91,13 @@ export function DropZone({
 export default function CreateForm({
   password,
   brands,
+  defaultLanguage,
   onBrandsChanged,
   onCreated,
 }: {
   password: string;
   brands: Brand[];
+  defaultLanguage: string;
   onBrandsChanged: () => void;
   onCreated: (job: Job) => void;
 }) {
@@ -106,6 +114,9 @@ export default function CreateForm({
   const [captions, setCaptions] = useState(true);
   const [cutSilences, setCutSilences] = useState(true);
   const [extras, setExtras] = useState<THExtras>(DEFAULT_EXTRAS);
+  // null = not changed by the user yet: follow the server's default.
+  const [language, setLanguage] = useState<string | null>(null);
+  const lang = language ?? (LANGUAGES.some((l) => l.id === defaultLanguage) ? defaultLanguage : "auto");
   const [sfx, setSfx] = useState(true);
   const [upload, setUpload] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +153,7 @@ export default function CreateForm({
     form.append("captions", String(captions));
     form.append("cut_silences", String(cutSilences));
     form.append("sfx", String(sfx));
+    form.append("language", lang);
     if (pdf) form.append("pdf", pdf);
     form.append(mode === "talking_head" ? "video" : "audio", main);
     if (mode === "talking_head") appendExtras(form, extras);
@@ -251,6 +263,15 @@ export default function CreateForm({
             </svg>
           }
         />
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3">
+          <span>
+            <span className="block text-sm font-medium">Spoken language</span>
+            <span className="block text-xs text-muted">Picking it is more accurate than detecting it</span>
+          </span>
+          <select value={lang} onChange={(e) => setLanguage(e.target.value)} className="rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm outline-none focus:border-accent">
+            {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </label>
         {mode === "talking_head" && <BrollPicker value={extras.photos} onChange={(photos) => setExtras((x) => ({ ...x, photos }))} onError={setError} />}
       </div>
 

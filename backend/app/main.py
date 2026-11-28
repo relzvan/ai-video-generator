@@ -12,7 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.auth import ProtectedFiles
-from app.config import APP_PASSWORD, FRONTEND_DIST, FRONTEND_ORIGINS, JOBS_DIR, OLLAMA_MODEL, RENDERER_DIR, WHISPER_MODEL
+from app.config import (APP_PASSWORD, FRONTEND_DIST, FRONTEND_ORIGINS, JOB_RETENTION_DAYS, JOBS_DIR, OLLAMA_MODEL, RENDERER_DIR,
+                        WHISPER_LANGUAGE, WHISPER_MODEL)
 from app.routes import brands as brands_routes
 from app.routes import jobs as jobs_routes
 from app.services import jobs
@@ -47,6 +48,8 @@ def health():
         "ffprobe": shutil.which("ffprobe") is not None,
         "node": shutil.which("node") is not None,
         "whisper_model": WHISPER_MODEL,
+        "whisper_language": WHISPER_LANGUAGE or "auto",
+        "retention_days": JOB_RETENTION_DAYS,
         "planner_ai": ollama_available(OLLAMA_MODEL),
         "password_required": bool(APP_PASSWORD),
     }

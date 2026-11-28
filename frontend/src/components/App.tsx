@@ -123,8 +123,8 @@ export default function App() {
 
       {auth === "ready" && (
         <div className="grid gap-8 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-          <CreateForm password={password} brands={brands} onBrandsChanged={refresh} onCreated={(job) => setJobs((prev) => [job, ...prev])} />
-          <JobList jobs={jobs} brands={brands} error={listError} password={password} onChanged={refresh} onOpen={setOpenId} />
+          <CreateForm password={password} brands={brands} defaultLanguage={health?.whisper_language ?? "auto"} onBrandsChanged={refresh} onCreated={(job) => setJobs((prev) => [job, ...prev])} />
+          <JobList jobs={jobs} brands={brands} retentionDays={health?.retention_days ?? 0} error={listError} password={password} onChanged={refresh} onOpen={setOpenId} />
         </div>
       )}
 

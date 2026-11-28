@@ -159,8 +159,19 @@ def run_render(props_path: Path, out_path: Path, on_progress: Callable[[float], 
         raise RuntimeError(f"Rendering took longer than {RENDER_TIMEOUT_MINUTES:g} minutes and was stopped. "
                            "Try a shorter video or set RENDER_TIMEOUT_MINUTES higher.")
     if code != 0 or not out_path.exists():
-        tail = "".join(err_lines)[-1500:].strip()
-        raise RuntimeError(f"Rendering failed (code {code}). {tail}")
+        raise RuntimeError(f"Rendering failed (code {code}). {_render_error(err_lines)}")
+
+
+# Harmless warnings Remotion prints in containers; they hide the real error.
+_NOISE = re.compile(r"Detected differing memory amounts|Memory reported by|inadvertently set the --memory|"
+                    r"Using the lower amount of memory", re.I)
+
+
+def _render_error(lines: list[str]) -> str:
+    """The useful part of the renderer's error output: the first 'Error' line and what follows."""
+    useful = [ln.rstrip() for ln in lines if ln.strip() and not _NOISE.search(ln)]
+    start = next((i for i, ln in enumerate(useful) if re.match(r"\s*(\w*Error|error)\b", ln)), max(0, len(useful) - 12))
+    return "\n".join(useful[start:start + 12])[-1500:].strip()
 
 
 def write_json(data, path: Path) -> None:

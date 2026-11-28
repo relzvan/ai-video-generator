@@ -181,7 +181,15 @@ export type Proposal = {
   error?: string;
 };
 
-export type Health = { status: string; password_required: boolean; planner_ai: boolean };
+export type Health = {
+  status: string;
+  password_required: boolean;
+  planner_ai: boolean;
+  /** Server default for the spoken language: "id", "en"… or "auto". */
+  whisper_language?: string;
+  /** Finished videos are deleted this many days after their last change (0 = never). */
+  retention_days?: number;
+};
 
 /** Empty in production (same origin); http://localhost:8000 during development. */
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";

@@ -103,3 +103,54 @@ def test_talking_head_rejects_unknown_music(signed_in):
     r = signed_in.post("/api/jobs", data={"mode": "talking_head", "music_track": "builtin:nope"},
                        files={"video": ("clip.mp4", b"x")})
     assert r.status_code == 400
+
+
+def test_originals_are_removed_after_the_first_version(tmp_path, monkeypatch):
+    job_id = jobs.new_job_id()
+    d = jobs.job_dir(job_id)
+    d.mkdir(parents=True)
+    for name in ("input_video.mp4", "input_broll_0.jpg", "proxy.mp4", "broll_0.jpg", "input_music.mp3"):
+        (d / name).write_bytes(b"x")
+    jobs.create_job(job_id, "T", "modern", "", "v.mp4", mode="talking_head", th_options={"broll": []})
+    monkeypatch.setattr(jobs, "_process_mode", lambda jid: jobs._update(jid, status="done"))
+    jobs._process(job_id)
+    left = sorted(p.name for p in d.iterdir())
+    assert "input_video.mp4" not in left and "input_broll_0.jpg" not in left
+    assert {"proxy.mp4", "broll_0.jpg", "input_music.mp3"} <= set(left)
+
+
+def test_failed_first_version_keeps_originals(monkeypatch):
+    job_id = jobs.new_job_id()
+    d = jobs.job_dir(job_id)
+    d.mkdir(parents=True)
+    (d / "input_audio.mp3").write_bytes(b"x")
+    jobs.create_job(job_id, "T", "modern", "", "a.mp3")
+
+    def boom(jid):
+        raise RuntimeError("render failed")
+    monkeypatch.setattr(jobs, "_process_mode", boom)
+    try:
+        jobs._process(job_id)
+    except RuntimeError:
+        pass
+    assert (d / "input_audio.mp3").exists()  # needed for "Retry"
+
+
+def test_double_click_queues_one_revision(monkeypatch):
+    job_id = jobs.new_job_id()
+    jobs.job_dir(job_id).mkdir(parents=True)
+    jobs.create_job(job_id, "T", "modern", "", "a.mp3")
+    jobs._update(job_id, status="done")
+    jobs.queue_revision(job_id, [], "modern", True, "a")
+    try:
+        jobs.queue_revision(job_id, [], "modern", True, "b")
+        raise AssertionError("second revision was queued")
+    except RuntimeError:
+        pass
+
+
+def test_language_is_validated(signed_in):
+    r = signed_in.post("/api/jobs", data={"mode": "voiceover", "language": "fr"}, files={"audio": ("a.mp3", b"ID3")})
+    assert r.status_code == 400
+    r = signed_in.post("/api/jobs", data={"mode": "voiceover", "language": "en"}, files={"audio": ("a.mp3", b"ID3")})
+    assert r.status_code == 201 and jobs.get_job(r.json()["id"])["speech_language"] == "en"

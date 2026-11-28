@@ -118,6 +118,7 @@ function JobCard({ job, brands, onOpen, password, onChanged }: { job: Job; brand
 export default function JobList({
   jobs,
   brands,
+  retentionDays,
   error,
   password,
   onChanged,
@@ -125,6 +126,7 @@ export default function JobList({
 }: {
   jobs: Job[];
   brands: Brand[];
+  retentionDays: number;
   error: string | null;
   password: string;
   onChanged: () => void;
@@ -136,6 +138,9 @@ export default function JobList({
         <h2 className="text-base font-semibold">Your videos</h2>
         <span className="text-xs text-muted">{jobs.length} {jobs.length === 1 ? "video" : "videos"}</span>
       </div>
+      {retentionDays > 0 && jobs.length > 0 && (
+        <p className="-mt-2 mb-3 text-xs text-muted">Videos are deleted automatically {retentionDays} days after their last change. Download the ones you want to keep.</p>
+      )}
       {error && <p className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
       {jobs.length === 0 ? (
         <div className="grid place-items-center rounded-2xl border border-dashed border-line px-6 py-16 text-center">

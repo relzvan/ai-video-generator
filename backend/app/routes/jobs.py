@@ -95,10 +95,12 @@ async def create_job(
     music_track: str = Form("none"),
     music_volume: float = Form(0.5),
     photo_labels: str = Form(""),
+    language: str = Form(""),
 ):
     """mode=voiceover needs `audio`; mode=talking_head needs `video` (the raw footage), with optional
     listing `photos` for B-roll (+ `photo_labels` = JSON list of short labels, one per photo),
     `remove_stumbles`, `clean_audio`, `music_track` ("none" or "builtin:<track>") and `music_volume`;
+    `language` = spoken language ("id", "en", "auto"; empty = the server setting);
     mode=property_tour needs `photos` (in upload order), optional `music`, and `tour_options`
     = JSON {"shots": [{photo, move, duration, intensity}], "settings": {...}}."""
     if mode == "property_tour":
@@ -106,7 +108,9 @@ async def create_job(
     if mode not in ("voiceover", "talking_head"):
         raise HTTPException(status_code=400, detail="Unknown mode.")
     if not jobs.valid_template(template):
-        raise HTTPException(status_code=400, detail="Unknown style.")
+        raise HTTPException(status_code=400, detail="That brand kit no longer exists. Pick another one.")
+    if language not in SPEECH_LANGUAGES:
+        raise HTTPException(status_code=400, detail="Unknown language.")
     if pdf is not None and not pdf.filename:
         pdf = None
     if pdf is not None and Path(pdf.filename or "").suffix.lower() != ".pdf":
@@ -147,7 +151,9 @@ async def create_job(
         if mode == "talking_head":
             await save_upload(main, d / f"input_video{ext}", MAX_VIDEO_MB)
             for i, p in enumerate(broll_photos):
-                await save_upload(p, d / f"input_broll_{i}{Path(p.filename).suffix.lower()}")
+                dst = d / f"input_broll_{i}{Path(p.filename).suffix.lower()}"
+                await save_upload(p, dst)
+                _check_image(dst, p.filename)
         else:
             await save_upload(main, d / f"input_audio{ext}")
     except HTTPException:
@@ -167,10 +173,21 @@ async def create_job(
                       for i, p in enumerate(broll_photos)],
         }
     return jobs.create_job(job_id, name, template, pdf.filename if pdf else "", main.filename, captions, mode, cut_silences, sfx,
-                           th_options=th_options)
+                           th_options=th_options, language=language or None)
 
 
 MUSIC_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg"}
+SPEECH_LANGUAGES = ("", "auto", "id", "en")
+
+
+def _check_image(path: Path, filename: str) -> None:
+    """Pillow must be able to open the photo (catches renamed or broken files before the job starts)."""
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            im.verify()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=f"{filename} is not a readable image.") from exc
 
 
 async def _create_tour(title: str, photos: list[UploadFile], music: UploadFile | None, options: str) -> dict:
@@ -208,14 +225,8 @@ async def _create_tour(title: str, photos: list[UploadFile], music: UploadFile |
         if music is not None:
             music_file = f"input_music{Path(music.filename).suffix.lower()}"
             await save_upload(music, d / music_file)
-        # Pillow must be able to open every photo (catches renamed or broken files early).
-        for name in names:
-            try:
-                from PIL import Image
-                with Image.open(d / name) as im:
-                    im.verify()
-            except Exception as exc:  # noqa: BLE001
-                raise HTTPException(status_code=400, detail=f"{photos[names.index(name)].filename} is not a readable image.") from exc
+        for name, p in zip(names, photos):
+            _check_image(d / name, p.filename)
     except HTTPException:
         shutil.rmtree(d, ignore_errors=True)
         raise
@@ -444,7 +455,11 @@ def create_version(job_id: str, body: VersionRequest):
         captions = data["look"]["captions"] if body.captions is None else body.captions
         note = body.note or "Manual edit"
     if not jobs.valid_template(template):
-        raise HTTPException(status_code=400, detail="Unknown style.")
+        if template != data["look"]["template"]:
+            raise HTTPException(status_code=400, detail="That brand kit no longer exists. Pick another one.")
+        # The video's own kit was deleted (or it used a removed reference style): keep editing it
+        # with the default kit instead of refusing every change.
+        template = jobs.fallback_template()
     try:
         job = jobs.queue_revision(job_id, scenes, template, captions, note)
     except RuntimeError as exc:

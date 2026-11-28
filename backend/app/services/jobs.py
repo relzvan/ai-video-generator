@@ -105,11 +105,17 @@ def template_labels() -> dict[str, str]:
     return {b["id"]: b["name"] for b in brands.list_brands()}
 
 
+def fallback_template() -> str:
+    """Brand kit for a video whose kit was deleted (or made with a removed reference style)."""
+    names = template_names()
+    return "modern" if "modern" in names else (names[0] if names else "modern")
+
+
 # ---------- public API ----------
 
 def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name: str, captions: bool = True,
                mode: str = "voiceover", cut_silences: bool = True, sfx: bool = True, tour_input: dict | None = None,
-               th_options: dict | None = None) -> dict:
+               th_options: dict | None = None, language: str | None = None) -> dict:
     """mode: "voiceover" (audio → motion graphics), "talking_head" (speaker footage + overlays) or
     "property_tour" (listing photos → cinematic tour; tour_input = {photos, shots, settings}).
     For talking-head jobs audio_name is the uploaded video's file name."""
@@ -140,6 +146,8 @@ def create_job(job_id: str, title: str, template: str, pdf_name: str, audio_name
         "versions": [],
         "current_version": None,
         "pending_render": None,
+        # Spoken language chosen on upload ("id", "en", "auto"); None = the server setting.
+        "speech_language": language,
     }
     if tour_input is not None:
         job["tour_input"] = tour_input
@@ -218,26 +226,24 @@ def tour_data(job_id: str) -> dict:
             "resolved": current.get("resolved") or [s["move"] for s in current["shots"]]}
 
 
-def queue_tour_revision(job_id: str, shots: list[dict], settings: dict, note: str) -> dict:
+def _queue_render(job_id: str, payload: dict) -> dict:
+    """Queues a re-render. Check and update happen under one lock, so two quick clicks can't both
+    queue a render of the same video."""
     with _lock:
         job = _jobs.get(job_id)
         if not job or job["status"] in ("queued", "processing"):
             raise RuntimeError("This video is still being processed. Wait until it is finished.")
-    payload = {"shots": shots, "settings": settings, "note": note[:300]}
-    job = _update(job_id, status="queued", stage="Waiting in queue", progress=0, error=None, pending_render=payload)
+        job = _update(job_id, status="queued", stage="Waiting in queue", progress=0, error=None, pending_render=payload)
     _queue.put(("render", job_id, payload))
     return job
+
+
+def queue_tour_revision(job_id: str, shots: list[dict], settings: dict, note: str) -> dict:
+    return _queue_render(job_id, {"shots": shots, "settings": settings, "note": note[:300]})
 
 
 def queue_revision(job_id: str, scenes: list[dict], template: str, captions: bool, note: str) -> dict:
-    with _lock:
-        job = _jobs.get(job_id)
-        if not job or job["status"] in ("queued", "processing"):
-            raise RuntimeError("This video is still being processed. Wait until it is finished.")
-    payload = {"scenes": scenes, "template": template, "captions": captions, "note": note[:300]}
-    job = _update(job_id, status="queued", stage="Waiting in queue", progress=0, error=None, pending_render=payload)
-    _queue.put(("render", job_id, payload))
-    return job
+    return _queue_render(job_id, {"scenes": scenes, "template": template, "captions": captions, "note": note[:300]})
 
 
 def restore_version(job_id: str, number: int) -> dict | None:
@@ -248,7 +254,8 @@ def restore_version(job_id: str, number: int) -> dict | None:
     if not v:
         return None
     return _update(job_id, current_version=number, video_url=v["video_url"], thumbnail_url=v["thumbnail_url"],
-                   template=v["template"], captions=v["captions"], scenes=v["scenes"], outputs=v.get("outputs"))
+                   template=v["template"], captions=v["captions"], scenes=v["scenes"], outputs=v.get("outputs"),
+                   checks=v.get("checks"))
 
 
 # ---------- rendering ----------
@@ -326,7 +333,7 @@ def _process_talking_head(job_id: str) -> None:
     media.speech_wav(src, speech)
 
     step("transcribe")
-    words, language = transcribe(speech, info["duration"], lambda f: step("transcribe", f))
+    words, language = transcribe(speech, info["duration"], lambda f: step("transcribe", f), job.get("speech_language"))
     speech.unlink(missing_ok=True)
     _update(job_id, language=language)
 
@@ -428,7 +435,26 @@ def _process_tour(job_id: str) -> None:
     _render_tour_version(job_id, data["shots"], data["settings"], "First version", progress=lambda f: step("render", f))
 
 
+# Uploads that are only needed to make the first version; later versions use the prepared copies
+# (proxy.mp4, audio.wav, photo_N.jpg, broll_N.jpg). A phone video can be 2 GB, so they are removed
+# once the first version exists.
+_ORIGINALS = ("input_video.*", "input_audio.*", "input_photo_*", "input_broll_*")
+
+
+def _drop_originals(job_id: str) -> None:
+    d = job_dir(job_id)
+    for pattern in _ORIGINALS:
+        for path in d.glob(pattern):
+            path.unlink(missing_ok=True)
+
+
 def _process(job_id: str) -> None:
+    _process_mode(job_id)
+    if (get_job(job_id) or {}).get("status") == "done":
+        _drop_originals(job_id)
+
+
+def _process_mode(job_id: str) -> None:
     d = job_dir(job_id)
     job = get_job(job_id)
     _update(job_id, status="processing", error=None)
@@ -452,7 +478,7 @@ def _process(job_id: str) -> None:
     _update(job_id, duration_seconds=round(duration, 2))
 
     _step(job_id, "transcribe")
-    words, language = transcribe(speech, duration, lambda f: _step(job_id, "transcribe", f))
+    words, language = transcribe(speech, duration, lambda f: _step(job_id, "transcribe", f), job.get("speech_language"))
     speech.unlink(missing_ok=True)
     (d / "transcript.json").write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
     _update(job_id, language=language)

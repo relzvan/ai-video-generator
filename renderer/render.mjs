@@ -1,4 +1,4 @@
-﻿// Renders the AutoVideo composition.
+// Renders the AutoVideo composition.
 // Usage: node render.mjs <props.json> <output.mp4>
 // Prints machine-readable lines for the backend: "STAGE <name>" and "PROGRESS <0..1>".
 import { bundle } from "@remotion/bundler";
@@ -56,6 +56,16 @@ const shortChrome = () => {
   return targetExe;
 };
 
+/**
+ * Frames rendered in parallel: REMOTION_CONCURRENCY, but never more than the CPU cores (Remotion
+ * refuses that, which would fail every render on a smaller machine). Default: cores - 1.
+ */
+const concurrency = () => {
+  const cores = typeof os.availableParallelism === "function" ? os.availableParallelism() : os.cpus().length;
+  const wanted = Number(process.env.REMOTION_CONCURRENCY) || Math.max(1, cores - 1);
+  return Math.max(1, Math.min(cores, Math.round(wanted)));
+};
+
 try {
   const serveUrl = await getServeUrl();
   say("STAGE browser");
@@ -85,7 +95,7 @@ try {
     colorSpace: "bt709",
     crf: 20,
     outputLocation: outPath,
-    concurrency: process.env.REMOTION_CONCURRENCY ? Number(process.env.REMOTION_CONCURRENCY) : null,
+    concurrency: concurrency(),
     timeoutInMilliseconds: 120000,
     onProgress: ({ progress }) => {
       const p = Math.floor(progress * 100);
