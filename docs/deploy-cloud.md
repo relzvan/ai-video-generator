@@ -96,7 +96,7 @@ sudo docker compose up -d
 |---|---|---|
 | `APP_PASSWORD` | (wajib) | Password website |
 | `DOMAIN` | | Domain untuk HTTPS |
-| `WHISPER_LANGUAGE` | otomatis | `id` untuk narasi bahasa Indonesia |
+| `WHISPER_LANGUAGE` | `en` | Bahasa bicara bawaan (`id` untuk Indonesia, `auto` = deteksi). Bisa dipilih lagi per video |
 | `JOB_RETENTION_DAYS` | `30` | Video yang selesai dihapus otomatis setelah sekian hari (`0` = tidak pernah) |
 | `REMOTION_CONCURRENCY` | jumlah core − 1 | Frame yang dirender bersamaan |
 | `RENDER_TIMEOUT_MINUTES` | `90` | Render yang lebih lama dari ini dihentikan |

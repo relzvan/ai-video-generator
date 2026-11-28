@@ -62,7 +62,7 @@ if ! grep -qE '^APP_PASSWORD=.+' backend/.env; then
     echo "APP_PASSWORD=$PW" >> backend/.env
   fi
 fi
-for kv in WHISPER_LANGUAGE=id REMOTION_CONCURRENCY=3 JOB_RETENTION_DAYS=14 MIN_FREE_DISK_MB=1500; do
+for kv in WHISPER_LANGUAGE=en REMOTION_CONCURRENCY=3 JOB_RETENTION_DAYS=14 MIN_FREE_DISK_MB=1500; do
   grep -q "^${kv%%=*}=" backend/.env || echo "$kv" >> backend/.env
 done
 printf '\n\033[32mSetup finished. The website starts automatically.\033[0m\n'

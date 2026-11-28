@@ -121,7 +121,7 @@ Open http://localhost:8000. For frontend development with hot reload, also run `
 |---|---|---|
 | `APP_PASSWORD` | empty | When set, the website asks for this password |
 | `WHISPER_MODEL` | `small` | `base` is faster, `medium` is more accurate |
-| `WHISPER_LANGUAGE` | auto | e.g. `id` to force Indonesian |
+| `WHISPER_LANGUAGE` | `en` | Default spoken language (`id`, …, or `auto` to detect); each upload can pick its own |
 | `MAX_UPLOAD_MB` | `50` | Per-file upload limit |
 | `MAX_PAGES` | `30` | PDF pages used |
 | `REMOTION_CONCURRENCY` | auto | Parallel frames while rendering |

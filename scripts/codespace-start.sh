@@ -12,6 +12,12 @@ if [ ! -x "$ROOT/backend/.venv/bin/python" ]; then
   exit 0
 fi
 
+# One-time: English became the default spoken language (setups before that wrote Indonesian).
+if [ ! -f "$ROOT/storage/.default-language-en" ] && [ -f "$ROOT/backend/.env" ]; then
+  sed -i 's/^WHISPER_LANGUAGE=id$/WHISPER_LANGUAGE=en/' "$ROOT/backend/.env"
+  touch "$ROOT/storage/.default-language-en"
+fi
+
 # After "git pull": bring the Python packages and the website up to date. Runs only when the code
 # changed since the last start (takes 1-3 minutes then; otherwise nothing happens).
 STAMP="$ROOT/storage/.built-commit"

@@ -28,7 +28,7 @@ Di halaman Space → **Settings** → **Variables and secrets** → **New secret
 - **Value:** password pilihanmu (ini yang nanti diketik di website)
 
 Opsional, sebagai **Variable** biasa:
-- `WHISPER_LANGUAGE` = `id` kalau narasimu selalu bahasa Indonesia (lebih akurat dan sedikit lebih cepat).
+- `WHISPER_LANGUAGE`: bawaannya `en` (English). Isi `id` kalau narasimu hampir selalu bahasa Indonesia; tiap video tetap bisa memilih bahasanya sendiri.
 
 ## 4. Buat token untuk upload kode
 1. Buka https://huggingface.co/settings/tokens → **Create new token**

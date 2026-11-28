@@ -22,7 +22,9 @@ FRONTEND_ORIGINS = os.getenv("FRONTEND_ORIGINS", "http://localhost:3000").split(
 APP_PASSWORD = os.getenv("APP_PASSWORD", "")
 
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
-WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE") or None  # None = auto-detect
+# Spoken language when the upload doesn't pick one: English (US) by default; "auto" = detect it.
+_lang = os.getenv("WHISPER_LANGUAGE", "en").strip().lower()
+WHISPER_LANGUAGE = None if _lang in ("", "auto") else _lang
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b")

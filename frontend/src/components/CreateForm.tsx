@@ -10,8 +10,8 @@ const MAX_MB = 50;
 const MAX_VIDEO_MB = 2048;
 
 const LANGUAGES = [
+  { id: "en", name: "English (US)" },
   { id: "id", name: "Bahasa Indonesia" },
-  { id: "en", name: "English" },
   { id: "auto", name: "Detect automatically" },
 ];
 
@@ -116,7 +116,7 @@ export default function CreateForm({
   const [extras, setExtras] = useState<THExtras>(DEFAULT_EXTRAS);
   // null = not changed by the user yet: follow the server's default.
   const [language, setLanguage] = useState<string | null>(null);
-  const lang = language ?? (LANGUAGES.some((l) => l.id === defaultLanguage) ? defaultLanguage : "auto");
+  const lang = language ?? (LANGUAGES.some((l) => l.id === defaultLanguage) ? defaultLanguage : "en");
   const [sfx, setSfx] = useState(true);
   const [upload, setUpload] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
