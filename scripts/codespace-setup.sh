@@ -9,7 +9,11 @@ mkdir -p "$LOGS" storage/models
 step() { printf '\n\033[36m== %s\033[0m\n' "$1"; }
 
 step "1/6 System tools (FFmpeg + libraries for headless Chrome)"
-sudo apt-get update -qq
+# The default Codespaces image ships a Yarn package source whose signing key has expired, which makes
+# "apt-get update" fail. Yarn is not needed here, so that source is dropped; other failures are reported
+# but do not stop the setup (the lists that did refresh are still used).
+sudo rm -f /etc/apt/sources.list.d/yarn.list /etc/apt/sources.list.d/yarn*.list
+sudo apt-get update -qq || echo "  (some package sources could not be refreshed; continuing)"
 # Package names differ between Debian/Ubuntu releases (Ubuntu 24.04 adds a "t64" suffix to some),
 # so each library is installed under whichever name this system has.
 PKGS="ffmpeg zstd curl libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0
